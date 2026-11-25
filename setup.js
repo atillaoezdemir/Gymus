@@ -4,7 +4,7 @@ import {
   saveProgram, getTemplates, saveTemplate, deleteTemplate,
   deleteActiveProgram, db
 } from './db.js';
-import { DrumPicker } from './components.js';
+import { DrumPicker, vFooterSpace } from './components.js';
 
 const { ref, computed, reactive, watch } = Vue;
 
@@ -166,26 +166,6 @@ export const ImportExportView = {
 };
 
 
-// ── Fixed footer spacer ──────────────────────────────────────────────────────
-// Reserves exactly the footer's height (it grows with hints or Undo) so the
-// last item rests 16px above it, instead of guessing with a fixed spacer.
-const vFooterSpace = {
-  mounted(el) {
-    const footer = el.nextElementSibling;
-    const fit = () => {
-      const prev = el.previousElementSibling;
-      const prevMargin = prev ? parseFloat(getComputedStyle(prev).marginBottom) || 0 : 0;
-      const scroller = el.closest('.main-content');
-      const pad = scroller ? parseFloat(getComputedStyle(scroller).paddingBottom) || 0 : 0;
-      el.style.height = Math.max(0, footer.offsetHeight + 16 - pad - prevMargin) + 'px';
-    };
-    el._ro = new ResizeObserver(fit);
-    el._ro.observe(footer);
-    fit();
-  },
-  unmounted(el) { el._ro?.disconnect(); }
-};
-
 // ── Smooth drag-to-reorder ───────────────────────────────────────────────────
 // The list is not reordered while dragging: the held item follows the finger
 // and the items it passes slide out of the way. On release the item glides
@@ -317,7 +297,7 @@ const SessionEditor = {
       emit('next');
     }
 
-    return { editingIdx, sessionName, addExercise, removeExercise, canNext, next, updateName, missing, listEl, exSort, ICON_PLUS, ICON_X, ICON_GRIP };
+    return { editingIdx, sessionName, addExercise, removeExercise, canNext, next, updateName, missing, listEl, exSort, ICON_PLUS, ICON_X, ICON_GRIP_LG };
   },
   template: `
     <div>
@@ -337,11 +317,11 @@ const SessionEditor = {
       <div ref="listEl">
       <div v-for="(ex, i) in session.exercises" :key="ex.id" class="card mb-2 ex-card"
         :style="exSort.style(i)">
-        <div class="flex items-center mb-2" style="gap:4px;">
-          <div v-if="session.exercises.length > 1" class="drag-handle" aria-label="Drag to reorder exercise"
-            @touchstart.prevent="exSort.start($event, i)" @mousedown.prevent="exSort.start($event, i)" v-html="ICON_GRIP"></div>
+        <div v-if="session.exercises.length > 1" class="drag-handle card-grip" aria-label="Drag to reorder exercise"
+          @touchstart.prevent="exSort.start($event, i)" @mousedown.prevent="exSort.start($event, i)" v-html="ICON_GRIP_LG"></div>
+        <div class="flex items-center mb-2">
           <input v-model="ex.name" placeholder="Exercise name" style="font-size:16px; font-weight:600; background:transparent; border:none; outline:none; color:var(--text-primary); padding:0; flex:1; min-width:0;" />
-          <button class="icon-btn text-danger" aria-label="Remove exercise" @click="removeExercise(i)" v-html="ICON_X"></button>
+          <button class="icon-btn text-danger ex-card-x" aria-label="Remove exercise" @click="removeExercise(i)" v-html="ICON_X"></button>
         </div>
         <div class="flex gap-4">
           <div style="flex:1;">

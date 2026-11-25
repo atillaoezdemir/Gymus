@@ -44,9 +44,28 @@
       --shadow-sm: 0 1px 4px rgba(44, 42, 39, 0.06);
       --shadow: 0 3px 14px rgba(44, 42, 39, 0.09);
       --shadow-lg: 0 10px 40px rgba(44, 42, 39, 0.14);
+      /* Shape: soft and generous. Cards and sheets → --radius, controls and
+         inner panels → --radius-sm, chips → --radius-xs, pills → 999px. */
       --radius: 18px;
       --radius-sm: 12px;
       --radius-xs: 8px;
+
+      /* Type scale (see docs/design-language.md) */
+      --fs-hero: 64px;     /* the one number you watch: the running clock */
+      --fs-title: 24px;    /* screen subject, e.g. the exercise name */
+      --fs-heading: 20px;  /* section titles */
+      --fs-value: 22px;    /* key figures inside panels */
+      --fs-body: 16px;
+      --fs-small: 14px;
+      --fs-label: 11px;    /* the single caps label style */
+
+      /* Spacing: 4px grid */
+      --space-1: 4px;
+      --space-2: 8px;
+      --space-3: 12px;
+      --space-4: 16px;
+      --space-5: 24px;
+      --space-6: 32px;
     }
 
     *,
@@ -108,10 +127,11 @@
 
     /* ── Header ── */
     .app-header {
-      display: flex;
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
       align-items: center;
-      justify-content: space-between;
-      padding: 16px 20px;
+      min-height: 60px;
+      padding: 8px 8px;
       background: var(--bg);
       position: sticky;
       top: 0;
@@ -184,7 +204,7 @@
     .menu-panel {
       position: fixed;
       top: 0;
-      right: 0;
+      left: 0;
       bottom: 0;
       width: 270px;
       background: var(--bg-card);
@@ -476,13 +496,13 @@
     }
 
     .set-dot {
-      height: 4px;
-      border-radius: 2px;
+      height: 8px;
+      border-radius: 4px;
       background: var(--border);
       transition: all 200ms;
-      min-width: 26px;
+      min-width: 28px;
       flex: 1;
-      max-width: 48px;
+      max-width: 56px;
     }
 
     .set-dot.done {
@@ -497,17 +517,216 @@
       background: var(--text-muted);
     }
 
-    /* ── Session header ── */
-    .session-header {
+    .header-left {
       display: flex;
+      justify-content: flex-start;
+    }
+
+    .header-menu {
+      width: 44px;
+      height: 44px;
+    }
+
+    .header-center:empty,
+    .header-right:empty {
+      display: block;
+    }
+
+    .header-right {
+      display: flex;
+      justify-content: flex-end;
+    }
+
+    /* Exercise title: centred, wraps freely (never truncated); long names step
+       down one size. In a break it is a button with a small chevron. */
+    .ex-title {
+      padding: var(--space-5) var(--space-5) var(--space-3);
+      text-align: center;
+    }
+
+    .ex-title-text {
+      display: inline;
+      font-size: var(--fs-title);
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      line-height: 1.2;
+      color: var(--text-primary);
+      background: none;
+      cursor: pointer;
+    }
+
+    .ex-title-text.long {
+      font-size: var(--fs-heading);
+    }
+
+    .ex-title-chev {
+      display: inline-flex;
       align-items: center;
-      justify-content: space-between;
-      padding: 12px 16px;
-      background: var(--bg-card);
-      border-bottom: 1px solid var(--border);
-      position: sticky;
-      top: 0;
-      z-index: 50;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      margin-left: 6px;
+      vertical-align: 3px;
+      border-radius: 50%;
+      background: var(--bg-card-alt);
+      color: var(--text-secondary);
+    }
+
+    .ex-title-text.long .ex-title-chev {
+      vertical-align: 1px;
+    }
+
+    /* The running clock is the hero of the screen */
+    .hero-timer {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: var(--space-2) 0 var(--space-5);
+    }
+
+    .hero-time {
+      font-size: var(--fs-hero);
+      font-weight: 800;
+      letter-spacing: -2px;
+      line-height: 1;
+      margin-top: var(--space-2);
+      font-variant-numeric: tabular-nums;
+      color: var(--text-primary);
+    }
+
+    .hero-sub {
+      margin-top: var(--space-2);
+      font-size: var(--fs-small);
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Whole-session stepper: exercises are steps joined by a line. The current
+       step widens into a dark pill holding one dot per set; finished steps
+       close with a tick; a started-but-left step keeps an accent ring. */
+    .stepper {
+      padding: 2px 28px 18px;
+    }
+
+    .step-track {
+      position: relative;
+      height: 20px;
+    }
+
+    .step-line {
+      position: absolute;
+      top: 9px;
+      height: 2px;
+      background: var(--border);
+    }
+
+    .step-line.done {
+      background: var(--accent);
+    }
+
+    .step-node {
+      position: absolute;
+      left: 0;
+      top: 50%;
+      z-index: 1;
+      border-radius: 10px;
+      overflow: hidden;
+      background: var(--border-strong);
+    }
+
+    .step-node--started {
+      background: var(--bg);
+      box-shadow: inset 0 0 0 2px var(--accent);
+    }
+
+    .step-node--done {
+      background: var(--accent);
+    }
+
+    .step-node--current {
+      z-index: 2;
+      background: var(--text-primary);
+    }
+
+    .step-dots,
+    .step-tick {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      opacity: 0;
+    }
+
+    .step-dots {
+      display: flex;
+      gap: 4px;
+    }
+
+    .step-tick {
+      color: #fff;
+    }
+
+    .step-node--current .step-dots,
+    .step-node--done .step-tick {
+      opacity: 1;
+    }
+
+    /* Everything glides together on one curve */
+    .ready .step-node {
+      transition: transform 480ms cubic-bezier(.4, 0, .2, 1), width 480ms cubic-bezier(.4, 0, .2, 1),
+        height 480ms cubic-bezier(.4, 0, .2, 1), margin-top 480ms cubic-bezier(.4, 0, .2, 1),
+        background 480ms ease, box-shadow 480ms ease;
+      will-change: transform;
+    }
+
+    .ready .step-line {
+      transition: background 480ms ease;
+    }
+
+    .ready .step-dots,
+    .ready .step-tick {
+      transition: opacity 240ms ease;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .ready .step-node {
+        transition: none;
+      }
+    }
+
+    .step-set {
+      flex-shrink: 0;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: rgba(250, 249, 246, 0.28);
+      transition: background 200ms;
+    }
+
+    .step-set.done {
+      background: var(--accent);
+    }
+
+    .step-set.active {
+      background: var(--bg);
+    }
+
+    .step-set.skipped {
+      background: transparent;
+      box-shadow: inset 0 0 0 1.5px rgba(250, 249, 246, 0.45);
+    }
+
+    /* Header actions are quiet text buttons, never filled chips */
+    .header-end {
+      padding: 12px 14px;
+      font-size: var(--fs-small);
+      font-weight: 600;
+      color: var(--text-secondary);
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .header-end:active {
+      color: var(--text-primary);
     }
 
     .timer-block {
@@ -516,12 +735,15 @@
       align-items: center;
     }
 
+    /* One caps label style for the whole app */
+    .label,
     .timer-label {
-      font-size: 9px;
+      display: block;
+      font-size: var(--fs-label);
       font-weight: 700;
-      letter-spacing: 1.5px;
+      letter-spacing: 1.2px;
       text-transform: uppercase;
-      color: var(--text-muted);
+      color: var(--text-secondary);
     }
 
     .timer-value {
@@ -541,11 +763,11 @@
     }
 
     .prev-data-label {
-      font-size: 10px;
+      font-size: var(--fs-label);
       font-weight: 700;
-      letter-spacing: 1.5px;
+      letter-spacing: 1.2px;
       text-transform: uppercase;
-      color: var(--text-muted);
+      color: var(--text-secondary);
       margin-bottom: 6px;
     }
 
@@ -557,7 +779,7 @@
     }
 
     .prev-set-main {
-      font-size: 22px;
+      font-size: var(--fs-value);
       font-weight: 700;
     }
 
@@ -664,12 +886,192 @@
       margin: 0 auto 20px;
     }
 
+    /* ── Exercise picker: unfolds under the exercise title ── */
+    .picker-anchor {
+      position: relative;
+      z-index: 60;
+      background: var(--bg);
+    }
+
+    .picker-backdrop {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 55;
+      background: rgba(44, 42, 39, 0.18);
+      touch-action: none;
+    }
+
+    .picker-panel {
+      position: absolute;
+      top: calc(100% + var(--space-2));
+      left: var(--space-4);
+      right: var(--space-4);
+      padding: var(--space-2);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      background: var(--bg-card);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-lg);
+      transform-origin: top center;
+    }
+
+    .picker-enter-active {
+      transition: opacity 220ms ease, transform 260ms cubic-bezier(.2, .8, .2, 1);
+    }
+
+    .picker-leave-active {
+      transition: opacity 160ms ease, transform 180ms ease;
+    }
+
+    .picker-enter-from,
+    .picker-leave-to {
+      opacity: 0;
+      transform: translateY(-10px) scale(0.97);
+    }
+
+    .picker-label {
+      padding: var(--space-2) var(--space-3);
+    }
+
+    .picker-row {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: var(--space-3);
+      width: 100%;
+      min-height: 52px;
+      padding: var(--space-2) var(--space-3);
+      border-radius: var(--radius-sm);
+      text-align: left;
+      color: var(--text-primary);
+      background: var(--bg-card);
+      transition: background 300ms ease, color 300ms ease;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .picker-row.picker-row-move {
+      transition: transform 480ms cubic-bezier(.4, 0, .2, 1), background 300ms ease, color 300ms ease;
+    }
+
+    .picker-row:active {
+      background: var(--bg-card-alt);
+    }
+
+    .picker-row.complete {
+      color: var(--text-secondary);
+    }
+
+    .picker-row.current {
+      z-index: 1;
+      background: var(--text-primary);
+      color: var(--bg);
+    }
+
+    .picker-name {
+      flex: 1;
+      min-width: 0;
+      font-size: var(--fs-body);
+      font-weight: 600;
+      line-height: 1.3;
+      overflow-wrap: anywhere;
+    }
+
+    .picker-mark {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 16px;
+      height: 16px;
+      color: #fff;
+    }
+
+    .picker-mark::before {
+      content: '';
+      position: absolute;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--border-strong);
+    }
+
+    .picker-mark > span {
+      position: relative;
+    }
+
+    .started .picker-mark::before {
+      background: transparent;
+      box-shadow: inset 0 0 0 2px var(--accent);
+    }
+
+    .complete .picker-mark::before {
+      width: 16px;
+      height: 16px;
+      background: var(--accent);
+    }
+
+    .current .picker-mark::before {
+      background: var(--bg);
+    }
+
+    .picker-sets {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 4px;
+      max-width: 76px;
+    }
+
+    .picker-sets i {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--border-strong);
+    }
+
+    .picker-sets i.done,
+    .picker-row.current .picker-sets i.done {
+      background: var(--accent);
+    }
+
+    .picker-sets i.skipped,
+    .picker-row.current .picker-sets i.skipped {
+      background: transparent;
+      box-shadow: inset 0 0 0 1.5px var(--text-muted);
+    }
+
+    .picker-row.current .picker-sets i {
+      background: rgba(250, 249, 246, 0.28);
+    }
+
+    .picker-row.current .picker-sets i.active {
+      background: var(--bg);
+    }
+
+    .ex-title-chev {
+      transition: transform 220ms ease;
+    }
+
+    .ex-title-chev.open {
+      transform: rotate(180deg);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .picker-row.picker-row-move,
+      .picker-enter-active,
+      .picker-leave-active {
+        transition: none;
+      }
+    }
+
     /* ── Panel (full-screen card) ── */
     .panel-heading {
-      font-size: 13px;
+      font-size: var(--fs-label);
       font-weight: 700;
-      letter-spacing: 3px;
-      color: var(--text-muted);
+      letter-spacing: 1.2px;
+      color: var(--text-secondary);
       text-transform: uppercase;
       margin-bottom: 12px;
       text-align: center;
@@ -1251,11 +1653,11 @@
     }
 
     .menu-enter-from {
-      transform: translateX(100%);
+      transform: translateX(-100%);
     }
 
     .menu-leave-to {
-      transform: translateX(100%);
+      transform: translateX(-100%);
     }
 
     /* ── Utility ── */
@@ -1389,6 +1791,33 @@
       height: 28px;
       font-size: 12px;
       border-radius: 6px;
+    }
+
+    /* ── Setup: exercise cards in the session editor ──
+       Same grid as the review card: a 24px grip column centred 24px from the
+       left edge, content 44px in on both sides, remove button mirrored right. */
+    .card.ex-card {
+      position: relative;
+      padding: 10px 44px 14px;
+    }
+
+    .drag-handle.card-grip {
+      position: absolute;
+      left: 12px;
+      top: 0;
+      bottom: 0;
+      width: 24px;
+      min-height: 0;
+      border-radius: 0;
+    }
+
+    .drag-handle.card-grip:hover,
+    .drag-handle.card-grip:active {
+      background: none;
+    }
+
+    .ex-card-x {
+      margin-right: -40px; /* icon centre 24px from the right edge */
     }
 
     /* ── Setup: review step ── */
@@ -1683,18 +2112,17 @@
 
     <template v-else>
       <!-- ── Header ── -->
+      <!-- Menu on the left; views can fill the centre and right (session timers, End) -->
       <header class="app-header">
-        <span class="app-logo">Gym<span>us</span></span>
-        <div v-if="program" class="nav-indicator">
-          <div v-for="v in ['session','setup','analytics']" :key="v" :class="['nav-dot', view===v?'active':'']"></div>
-        </div>
-        <div class="header-actions">
-          <button class="icon-btn" @click="menuOpen=true" aria-label="Menu">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+        <div class="header-left">
+          <button class="icon-btn header-menu" @click="menuOpen=true" aria-label="Menu">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
               <line x1="3" y1="6"  x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
             </svg>
           </button>
         </div>
+        <div class="header-center"><span class="app-logo">Gym<span>us</span></span></div>
+        <div id="header-right" class="header-right"></div>
       </header>
 
       <!-- ── Menu ── -->

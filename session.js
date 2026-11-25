@@ -5,7 +5,7 @@ import {
   getLogsForTemplate, getLastLogForTemplate,
   addSessionLog, putSessionLog
 } from './db.js';
-import { DrumPicker, SetIndicator, useStopwatch } from './components.js';
+import { DrumPicker, SetIndicator, useStopwatch, vFooterSpace } from './components.js';
 
 const { ref, reactive, computed, watch, onMounted, onUnmounted, nextTick } = Vue;
 
@@ -16,6 +16,10 @@ function genId() {
 
 // Reopening a session after this much inactivity pauses the clock for the gap
 const STALE_SESSION_MS = 60 * 60 * 1000;
+
+const ICON_CHEVRON_DOWN = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block"><path d="M6 9l6 6 6-6"/></svg>`;
+
+const ICON_TICK = `<svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`;
 
 // Phases that are restored when the Session tab is reopened mid-session
 const RESUMABLE_PHASES = ['break', 'in-set', 'data-entry', 'post-set'];
@@ -47,6 +51,7 @@ export const NoProgramView = {
 export const PreSessionView = {
   props: { tpl: Object, appState: Object },
   emits: ['start', 'skip'],
+  directives: { footerSpace: vFooterSpace },
   setup(props) {
     const lastDate = ref(null);
     onMounted(async () => {
@@ -80,8 +85,13 @@ export const PreSessionView = {
           </div>
         </div>
       </div>
-      <button class="btn btn-accent mb-3" style="font-size:18px; min-height:60px;" @click="$emit('start')">Let's do it</button>
-      <button class="btn btn-ghost" @click="$emit('skip')">Skip session</button>
+      <div class="footer-bar-spacer" v-footer-space></div>
+      <div class="footer-bar">
+        <div class="flex gap-2">
+          <button class="btn btn-outline" style="flex:1;" @click="$emit('skip')">Skip</button>
+          <button class="btn btn-accent" style="flex:2;" @click="$emit('start')">Let's do it</button>
+        </div>
+      </div>
     </div>
   `
 };
@@ -91,6 +101,7 @@ export const ActiveSessionView = {
   props: { tpl: Object, appState: Object },
   emits: ['session-done'],
   components: { DrumPicker, SetIndicator },
+  directives: { footerSpace: vFooterSpace },
   setup(props, { emit }) {
     // ── Session-level state ────────────────────────────────────────────────────
     const phase = ref('break');     // 'break' | 'in-set' | 'data-entry' | 'eval'
@@ -127,16 +138,70 @@ export const ActiveSessionView = {
     const completedSets = ref({});           // exerciseId -> [set objects]
 
     // ── Sorted exercises ───────────────────────────────────────────────────────
+    // Starts as the programme's order; picking another exercise rearranges this
+    // session only. Started exercises always come first, in the order started.
+    const exOrder = ref([]);         // exercise ids, empty = programme order
     const exercises = computed(() => {
       const exs = [...(props.tpl.exercises || [])];
       exs.sort((a, b) => a.order - b.order);
-      return exs;
+      const rank = id => { const i = exOrder.value.indexOf(id); return i < 0 ? exOrder.value.length : i; };
+      return exs.sort((a, b) => rank(a.id) - rank(b.id));
     });
+    const isStarted = ex => (completedSets.value[ex.id] || []).length > 0;
+    const isComplete = ex => (completedSets.value[ex.id] || []).length >= (ex.defaultSets || 3);
+    // Left with "Next exercise": never offered again automatically
+    const closedIds = ref([]);
     const curEx = computed(() => exercises.value[exIdx.value] || null);
 
     // sets for current exercise
     const curSets = computed(() => completedSets.value[curEx.value?.id] || []);
     const curSetNum = computed(() => curSets.value.length); // 0-based index of NEXT set
+
+    // One group per exercise, one entry per set: 'done' | 'skipped' | 'active' | ''
+    const progressGroups = computed(() => exercises.value.map((ex, i) => {
+      const logged = completedSets.value[ex.id] || [];
+      const current = i === exIdx.value;
+      const total = current ? totalSets.value : Math.max(logged.length, ex.defaultSets || 3);
+      const sets = Array.from({ length: total }, (_, k) =>
+        k < logged.length ? (logged[k].skipped ? 'skipped' : 'done')
+          : current && k === logged.length ? 'active' : '');
+      return { id: ex.id, name: ex.name, current, complete: logged.length >= total, started: logged.length > 0, sets };
+    }));
+
+    // Stepper geometry. Nodes are rendered in programme order, which never changes
+    // during a session, and placed with transforms: moving a node in the DOM would
+    // cut its transition short.
+    const trackW = ref(0);
+    const trackReady = ref(false);   // transitions on, after the first placement
+    let trackEl = null, trackRO = null;
+    function setTrack(el) {
+      if (el === trackEl) return;
+      trackRO?.disconnect();
+      trackEl = el;
+      trackReady.value = false;
+      if (!el) return;
+      trackRO = new ResizeObserver(() => { trackW.value = el.clientWidth; });
+      trackRO.observe(el);
+      nextTick(() => {
+        trackW.value = el.clientWidth;
+        requestAnimationFrame(() => requestAnimationFrame(() => { trackReady.value = trackEl === el; }));
+      });
+    }
+    const stepNodes = computed(() => {
+      const groups = progressGroups.value;
+      const place = new Map(groups.map((g, i) => [g.id, i]));
+      return (props.tpl.exercises || []).map(ex => {
+        const i = place.get(ex.id), g = groups[i];
+        const w = g.current ? 14 + g.sets.length * 10 - 4 : g.complete ? 16 : 10;
+        const h = g.current ? 20 : w;
+        const f = groups.length > 1 ? i / (groups.length - 1) : 0.5;
+        return { ...g, style: { width: w + 'px', height: h + 'px', marginTop: -h / 2 + 'px', transform: `translateX(${f * (trackW.value - w)}px)` } };
+      });
+    });
+    const stepLines = computed(() => {
+      const n = progressGroups.value.length - 1;
+      return progressGroups.value.slice(0, -1).map((g, i) => ({ i, done: g.complete && !g.current, style: { left: i * 100 / n + '%', width: 100 / n + '%' } }));
+    });
 
     // sets allowed for current exercise
     const totalSets = computed(() => {
@@ -195,6 +260,7 @@ export const ActiveSessionView = {
 
     onUnmounted(() => {
       clearInterval(sessionTimer); clearInterval(phaseTimer);
+      trackRO?.disconnect();
       document.removeEventListener('visibilitychange', onVisibility);
     });
 
@@ -246,7 +312,9 @@ export const ActiveSessionView = {
           completedSets.value[el.exerciseId] = el.sets || [];
           notes.value[el.exerciseId] = el.note || '';
         }
+        exOrder.value = (sessionLog.value.exerciseLogs || []).map(el => el.exerciseId);
         const ui = sessionLog.value.ui;
+        closedIds.value = ui?.closedIds || [];
         if (ui && exercises.value[ui.exIdx]) {
           // Resume exactly where the user left off (tab switch, reload)
           exIdx.value = ui.exIdx;
@@ -314,26 +382,85 @@ export const ActiveSessionView = {
     // Strip Vue reactivity before IndexedDB writes (structured clone can't serialize Proxy)
     function plain(obj) { return JSON.parse(JSON.stringify(obj)); }
 
+    // Exercise logs in today's order. performedOrder (0-based) ranks the exercises
+    // that had a real set; ones never performed get null.
+    function buildExerciseLogs() {
+      let performed = 0;
+      return exercises.value.map(ex => {
+        const sets = plain(completedSets.value[ex.id] || []);
+        return {
+          exerciseId: ex.id,
+          exerciseName: ex.name,
+          type: ex.type,
+          performedOrder: sets.some(s => !s.skipped) ? performed++ : null,
+          duration: null,
+          note: notes.value[ex.id] || '',
+          sets
+        };
+      });
+    }
+
     async function persist() {
-      // Rebuild exerciseLogs from completedSets
-      const exerciseLogs = exercises.value.map((ex, i) => ({
-        exerciseId: ex.id,
-        exerciseName: ex.name,
-        performedOrder: i,
-        duration: null,
-        note: notes.value[ex.id] || '',
-        sets: plain(completedSets.value[ex.id] || [])
-      }));
+      const exerciseLogs = buildExerciseLogs();
       sessionLog.value.exerciseLogs = exerciseLogs;
-      sessionLog.value.ui = { phase: phase.value, exIdx: exIdx.value, phaseStartedAt: phaseStart, lastSetDurationMs };
+      sessionLog.value.ui = { phase: phase.value, exIdx: exIdx.value, phaseStartedAt: phaseStart, lastSetDurationMs, closedIds: closedIds.value };
       sessionLog.value.lastActiveAt = new Date().toISOString();
       await patchAppState({ activeSessionLog: plain(sessionLog.value) });
     }
 
     // ── Exercise navigation ────────────────────────────────────────────────────
-    async function goToExercise(idx) {
-      exIdx.value = idx;
+    // The picker unfolds under the title, so the stepper above it stays visible
+    const pickerAnchor = ref(null);
+    const pickerTop = ref(0);        // viewport y where the panel starts
+    const picking = ref(false);      // a choice is animating; ignore further taps
+    let pickTimer = null;
+    function placePicker() {
+      if (pickerAnchor.value) pickerTop.value = Math.round(pickerAnchor.value.getBoundingClientRect().bottom);
+    }
+    function closePicker() {
+      clearTimeout(pickTimer);
+      picking.value = false;
       showExList.value = false;
+    }
+    function togglePicker() {
+      if (showExList.value) { closePicker(); return; }
+      placePicker();
+      showExList.value = true;
+    }
+    function onPickerKey(e) { if (e.key === 'Escape' && showExList.value) closePicker(); }
+    // Taps outside (header, menu) close it; taps on the backdrop are handled there
+    function onOutside(e) {
+      if (showExList.value && !e.target.closest?.('.picker-anchor, .picker-backdrop')) closePicker();
+    }
+    document.addEventListener('keydown', onPickerKey);
+    document.addEventListener('pointerdown', onOutside);
+    window.addEventListener('resize', placePicker);
+    onUnmounted(() => {
+      clearTimeout(pickTimer);
+      document.removeEventListener('keydown', onPickerKey);
+      document.removeEventListener('pointerdown', onOutside);
+      window.removeEventListener('resize', placePicker);
+    });
+
+    async function goToExercise(idx) {
+      if (picking.value) return;
+      if (idx === exIdx.value) { closePicker(); return; }
+      const picked = exercises.value[idx];
+      closedIds.value = closedIds.value.filter(id => id !== picked.id);
+      let movedInList = false;
+      if (!isStarted(picked)) {
+        // Bring it right behind the started ones; the rest keep their order
+        const started = exercises.value.filter(isStarted);
+        const rest = exercises.value.filter(ex => !isStarted(ex) && ex.id !== picked.id);
+        exOrder.value = [...started, picked, ...rest].map(ex => ex.id);
+        movedInList = idx !== started.length;
+        idx = started.length;
+      }
+      exIdx.value = idx;
+      // Let the row glide to its new place before the panel folds away
+      picking.value = true;
+      nextTick(placePicker);   // a longer name can make the title taller
+      pickTimer = setTimeout(closePicker, movedInList ? 640 : 240);
       // Switching exercise during warm-up keeps the warm-up clock running
       if (!isWarmup.value) resetPhase();
       phase.value = 'break';
@@ -430,8 +557,13 @@ export const ActiveSessionView = {
       phase.value = 'break';
       resetPhase();
 
-      if (exIdx.value < exercises.value.length - 1) {
-        exIdx.value++;
+      // Next unfinished exercise; then back to any left half-done via the list
+      if (!closedIds.value.includes(exId)) closedIds.value.push(exId);
+      const open = exercises.value.map((ex, i) => ({ ex, i }))
+        .filter(({ ex, i }) => i !== exIdx.value && !isComplete(ex) && !closedIds.value.includes(ex.id));
+      const next = open.find(o => o.i > exIdx.value) || open[0];
+      if (next) {
+        exIdx.value = next.i;
         await loadDrumDefaults(curEx.value?.id, curSetNum.value);
         await persist();
       } else {
@@ -522,15 +654,7 @@ export const ActiveSessionView = {
         endedAt: new Date().toISOString(),
         totalDuration: durationMin,
         evaluation: { ...evalAnswers, notes: evalNotes.value },
-        exerciseLogs: exercises.value.map((ex, i) => ({
-          exerciseId: ex.id,
-          exerciseName: ex.name,
-          type: ex.type,
-          performedOrder: i,
-          duration: null,
-          note: notes.value[ex.id] || '',
-          sets: completedSets.value[ex.id] || []
-        }))
+        exerciseLogs: buildExerciseLogs()
       });
 
       if (sessionLog.value.id) {
@@ -552,7 +676,7 @@ export const ActiveSessionView = {
     const curField = computed(() => EVAL_FIELDS[evalStep.value]);
 
     return {
-      phase, dataCard, exIdx, showExList, exercises, curEx, curSets, curSetNum, totalSets,
+      phase, dataCard, exIdx, showExList, exercises, curEx, curSets, curSetNum, totalSets, progressGroups, stepNodes, stepLines, setTrack, trackReady, ICON_TICK, ICON_CHEVRON_DOWN,
       sessionSecs, phaseSecs, fmtSecs, isWarmup,
       drumMass, drumReps, drumRpe, prevSetData,
       notes, completedSets,
@@ -560,6 +684,7 @@ export const ActiveSessionView = {
       evalPhase, evalStep, evalVal, evalNotes, evalAnswers, EVAL_FIELDS, curField,
       evalSkipRow,
       onReady, onDone, onSkipSet, confirmDataCard, addMoreSet, nextExercise,
+      pickerAnchor, pickerTop, picking, togglePicker, closePicker,
       goToExercise, askEndSession, startEval, evalConfirm, evalSkip, endEvalNow, saveAndFinish,
       getPrevSetForExercise, getPrevExLog,
     };
@@ -575,7 +700,7 @@ export const ActiveSessionView = {
         <p class="panel-heading">NOTES</p>
         <p style="font-size:18px; font-weight:600; color:var(--text-secondary); margin-bottom:24px;">Any notes about this session?</p>
         <textarea class="input" style="min-height:120px; resize:none;" v-model="evalNotes" placeholder="Optional…"></textarea>
-        <button class="btn btn-accent mt-4" @click="saveAndFinish">💾 Save &amp; finish</button>
+        <button class="btn btn-accent mt-4" @click="saveAndFinish">Save and finish</button>
       </div>
 
       <!-- Eval cards -->
@@ -606,15 +731,15 @@ export const ActiveSessionView = {
 
     <!-- ── DATA ENTRY PHASE (MASS / REPs / RPE) ───────────────────────────── -->
     <div v-else-if="phase==='data-entry'" style="position:fixed;inset:0;background:var(--bg);z-index:300;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;padding-bottom:max(20px,env(safe-area-inset-bottom));">
-      <p class="text-xs text-muted mb-2" style="letter-spacing:2px; text-transform:uppercase; font-weight:700;">Set {{ curSetNum + 1 }}</p>
+      <p class="label mb-2">Set {{ curSetNum + 1 }}</p>
 
       <!-- Card 0: MASS -->
       <transition name="slide-up" mode="out-in">
         <div v-if="dataCard===0" key="mass" style="width:100%; text-align:center;">
           <p class="panel-heading">MASS</p>
           <DrumPicker v-model="drumMass" :step="1.25" :min="0" :max="500" unit="kg" :decimals="2" />
-          <p v-if="prevSetData" class="panel-subtext">Prev: {{ prevSetData.weight }}kg</p>
-          <p v-if="drumMass === 0" class="text-sm text-muted mt-2" style="font-weight: 500;">Please enter a mass above 0 kg</p>
+          <p v-if="prevSetData" class="panel-subtext">Prev: {{ prevSetData.weight }}</p>
+          <p v-if="drumMass === 0" class="text-sm text-muted mt-2" style="font-weight: 500;">Enter a weight above 0</p>
           <button class="btn btn-primary mt-4" :disabled="drumMass === 0" @click="confirmDataCard">→</button>
         </div>
 
@@ -640,7 +765,7 @@ export const ActiveSessionView = {
     <div v-else-if="phase==='post-set'" style="position:fixed;inset:0;background:var(--bg);z-index:300;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;">
       <div class="card" style="width:100%; text-align:center; padding:32px 24px; margin-bottom:24px;">
         <p class="text-xs text-muted mb-3" style="letter-spacing:2px; text-transform:uppercase;">Set {{ curSetNum }} done</p>
-        <p style="font-size:28px; font-weight:800;">{{ drumReps }} × {{ drumMass }}kg</p>
+        <p style="font-size:28px; font-weight:800;">{{ drumReps }} × {{ drumMass }}</p>
         <p class="text-secondary mt-1">RPE {{ drumRpe }}</p>
       </div>
       <button class="btn btn-primary mb-3" @click="nextExercise">Next exercise →</button>
@@ -651,40 +776,64 @@ export const ActiveSessionView = {
     <!-- ── MAIN ACTIVE SESSION UI ─────────────────────────────────────────── -->
     <template v-else>
 
-      <!-- Session header: timers -->
-      <div class="session-header">
-        <div class="timer-block">
-          <span class="timer-label">Session</span>
-          <span class="timer-value">{{ fmtSecs(sessionSecs) }}</span>
-        </div>
-        <div class="timer-block">
-          <span class="timer-label">{{ isWarmup ? 'Warm-up' : phase==='break' ? 'Break' : 'Exercise' }}</span>
-          <span class="timer-value">{{ fmtSecs(phaseSecs) }}</span>
-        </div>
-        <button class="btn btn-sm btn-ghost" style="width:auto; padding:8px 12px; font-size:13px;" @click="askEndSession">End</button>
-      </div>
+      <Teleport to="#header-right">
+        <button class="header-end" @click="askEndSession">End</button>
+      </Teleport>
 
       <!-- Scrollable area -->
       <div class="scrollable" style="flex:1;">
 
-        <!-- Exercise name (tappable in break, not in set) -->
-        <div style="text-align:center; padding:20px 16px 8px;">
-          <button v-if="phase==='break'" @click="showExList=true" style="font-size:26px; font-weight:800; letter-spacing:-0.5px; color:var(--text-primary); text-decoration:underline; text-decoration-color:var(--accent); text-underline-offset:4px; background:none; border:none; cursor:pointer;">
-            {{ curEx?.name }} ↓
-          </button>
-          <h2 v-else style="font-size:26px; font-weight:800; letter-spacing:-0.5px;">{{ curEx?.name }}</h2>
+        <!-- Exercise name: wraps freely; in a break, tap it to switch exercise -->
+        <div class="picker-anchor" ref="pickerAnchor">
+        <div class="ex-title">
+          <button v-if="phase==='break'" :class="['ex-title-text', (curEx?.name || '').length > 18 && 'long']" @click="togglePicker" :aria-expanded="showExList">{{ curEx?.name }}<span :class="['ex-title-chev', showExList && 'open']" v-html="ICON_CHEVRON_DOWN"></span></button>
+          <h2 v-else :class="['ex-title-text', (curEx?.name || '').length > 18 && 'long']">{{ curEx?.name }}</h2>
         </div>
 
-        <!-- Set indicator -->
-        <div style="padding:0 16px 8px;">
-          <SetIndicator :total="totalSets" :current="curSetNum" :sets="curSets" />
+        <!-- Whole session at a glance: a stepper of exercises; the current step
+             opens up to show its sets, finished steps close with a tick -->
+        <div class="stepper" aria-hidden="true">
+          <div :ref="setTrack" :class="['step-track', trackReady && 'ready']">
+            <div v-for="l in stepLines" :key="l.i" :class="['step-line', l.done && 'done']" :style="l.style"></div>
+            <div v-for="g in stepNodes" :key="g.id" :style="g.style"
+              :class="['step-node', g.current ? 'step-node--current' : g.complete ? 'step-node--done' : g.started && 'step-node--started']">
+              <span class="step-dots"><i v-for="(st, si) in g.sets" :key="si" :class="['step-set', st]"></i></span>
+              <span class="step-tick" v-html="ICON_TICK"></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Exercise picker -->
+        <transition name="picker">
+          <div v-if="showExList" class="picker-panel" :style="{ maxHeight: 'calc(100svh - ' + (pickerTop + 24) + 'px)' }">
+            <p class="label picker-label">Choose exercise</p>
+            <TransitionGroup tag="div" name="picker-row">
+              <button v-for="(g, i) in progressGroups" :key="g.id" :aria-current="g.current || null" @click="goToExercise(i)"
+                :class="['picker-row', g.current ? 'current' : g.complete ? 'complete' : g.started && 'started']">
+                <span class="picker-mark"><span v-if="g.complete" v-html="ICON_TICK"></span></span>
+                <span class="picker-name">{{ g.name }}</span>
+                <span class="picker-sets" aria-hidden="true"><i v-for="(st, si) in g.sets" :key="si" :class="st"></i></span>
+              </button>
+            </TransitionGroup>
+          </div>
+        </transition>
+        </div>
+        <transition name="fade">
+          <div v-if="showExList" class="picker-backdrop" :style="{ top: pickerTop + 'px' }" @click="closePicker" @wheel.prevent @touchmove.prevent></div>
+        </transition>
+
+        <!-- The clock you're watching right now, with the session total under it -->
+        <div class="hero-timer">
+          <span class="label">{{ isWarmup ? 'Warm-up' : phase==='break' ? 'Rest' : 'Set' }}</span>
+          <span class="hero-time">{{ fmtSecs(phaseSecs) }}</span>
+          <span class="hero-sub">Session {{ fmtSecs(sessionSecs) }}</span>
         </div>
 
         <!-- Previous session set data -->
         <div class="prev-data-card">
           <p class="prev-data-label">LAST TIME</p>
           <div v-if="getPrevSetForExercise(curEx.id, curSetNum)" class="prev-set-row">
-            <span class="prev-set-main">{{ getPrevSetForExercise(curEx.id, curSetNum).reps }} × {{ getPrevSetForExercise(curEx.id, curSetNum).weight}} kg</span>
+            <span class="prev-set-main">{{ getPrevSetForExercise(curEx.id, curSetNum).reps }} × {{ getPrevSetForExercise(curEx.id, curSetNum).weight }}</span>
             <span class="prev-set-rpe">RPE {{ getPrevSetForExercise(curEx.id, curSetNum).rpe }}</span>
           </div>
           <p v-else class="text-sm text-muted">No previous data</p>
@@ -692,38 +841,39 @@ export const ActiveSessionView = {
 
         <!-- Sticky note area -->
         <div class="note-area">
-          <p class="text-xs text-muted mb-1" style="font-weight:600; letter-spacing:1px; text-transform:uppercase;">Note</p>
+          <p class="label mb-1">Note</p>
           <textarea style="width:100%; background:transparent; border:none; outline:none; resize:none; font-size:14px; color:var(--text-primary); min-height:52px; font-family:inherit; line-height:1.5;" :value="notes[curEx?.id]||''" @input="notes[curEx.id]=$event.target.value" placeholder="Add a note for this exercise…"></textarea>
         </div>
 
         <!-- Completed sets -->
         <div class="completed-sets mt-2" v-if="curSets.length">
-          <p class="text-xs text-muted mb-2" style="font-weight:600; letter-spacing:1px; padding:0 2px;">Completed sets</p>
+          <p class="label mb-2" style="padding:0 2px;">Completed sets</p>
           <div v-for="s in curSets" :key="s.setNumber" class="completed-set-row">
             <div :class="['completed-set-num', s.skipped?'skipped':'']">{{ s.setNumber }}</div>
             <div class="completed-set-data">
               <span v-if="s.skipped" class="text-muted">Skipped</span>
-              <span v-else>{{ s.weight }}kg × {{ s.reps }} <span class="text-secondary">@ RPE{{ s.rpe }}</span></span>
+              <span v-else>{{ s.reps }} × {{ s.weight }} <span class="text-secondary">@ RPE {{ s.rpe }}</span></span>
             </div>
           </div>
         </div>
 
-        <!-- MAIN exercise controls -->
-        <div style="padding:16px; display:flex; flex-direction:column; gap:10px;">
+        <!-- MAIN exercise controls, pinned to the bottom like the setup footer -->
+        <div class="footer-bar-spacer" v-footer-space></div>
+        <div class="footer-bar">
           <div v-if="phase==='break'" class="flex gap-2">
-            <button class="btn btn-accent" style="flex:2;" @click="onReady">Ready! 🔥</button>
-            <button class="btn btn-ghost"  style="flex:1;" @click="onSkipSet">Skip set</button>
+            <button class="btn btn-outline" style="flex:1;" @click="onSkipSet">Skip set</button>
+            <button class="btn btn-accent" style="flex:2;" @click="onReady">Ready</button>
           </div>
           <div v-else-if="phase==='in-set'" class="flex gap-2">
-            <button class="btn btn-primary" style="flex:2;" @click="onDone">Done ✓</button>
-            <button class="btn btn-ghost"   style="flex:1;" @click="onSkipSet">Skip set</button>
+            <button class="btn btn-outline" style="flex:1;" @click="onSkipSet">Skip set</button>
+            <button class="btn btn-primary" style="flex:2;" @click="onDone">Done</button>
           </div>
         </div>
-
-        <div style="height:40px;"></div>
       </div>
 
-      <!-- End session overlay -->
+    </template>
+
+      <!-- End session overlay: outside the phase branches so it opens from any screen -->
       <div v-if="showEndOverlay" class="overlay-backdrop" @click.self="showEndOverlay=false">
         <div class="bottom-sheet">
           <div class="bottom-sheet-handle"></div>
@@ -733,20 +883,6 @@ export const ActiveSessionView = {
         </div>
       </div>
 
-      <!-- Exercise list overlay -->
-      <div v-if="showExList" class="overlay-backdrop" @click.self="showExList=false">
-        <div class="bottom-sheet">
-          <div class="bottom-sheet-handle"></div>
-          <p class="text-sm text-secondary mb-3" style="font-weight:600;">Jump to exercise</p>
-          <div v-for="(ex, i) in exercises" :key="ex.id" @click="goToExercise(i)"
-            :style="{padding:'14px 4px', borderBottom:'1px solid var(--border)', display:'flex', alignItems:'center', gap:'12px', cursor:'pointer', fontWeight: i===exIdx?'700':'400'}">
-            <span style="flex:1; font-size:16px;">{{ ex.name }}</span>
-            <span v-if="i===exIdx" style="color:var(--accent);">●</span>
-          </div>
-        </div>
-      </div>
-
-    </template>
   </div>
   `
 };

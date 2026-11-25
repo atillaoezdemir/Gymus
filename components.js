@@ -133,3 +133,23 @@ export function useStopwatch(autoStart = false) {
 
   return { elapsed, running, start, stop, reset, restart, fmt };
 }
+
+// ── Fixed footer spacer ──────────────────────────────────────────────────────
+// Reserves exactly the footer's height (it grows with hints or Undo) so the
+// last item rests 16px above it, instead of guessing with a fixed spacer.
+export const vFooterSpace = {
+  mounted(el) {
+    const footer = el.nextElementSibling;
+    const fit = () => {
+      const prev = el.previousElementSibling;
+      const prevMargin = prev ? parseFloat(getComputedStyle(prev).marginBottom) || 0 : 0;
+      const scroller = el.closest('.main-content');
+      const pad = scroller ? parseFloat(getComputedStyle(scroller).paddingBottom) || 0 : 0;
+      el.style.height = Math.max(0, footer.offsetHeight + 16 - pad - prevMargin) + 'px';
+    };
+    el._ro = new ResizeObserver(fit);
+    el._ro.observe(footer);
+    fit();
+  },
+  unmounted(el) { el._ro?.disconnect(); }
+};
