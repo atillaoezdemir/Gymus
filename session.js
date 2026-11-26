@@ -5,7 +5,7 @@ import {
   getLogsForTemplate, getLastLogForTemplate,
   addSessionLog, putSessionLog
 } from './db.js';
-import { DrumPicker, SetIndicator, useStopwatch, vFooterSpace } from './components.js';
+import { DrumPicker, SetIndicator, useStopwatch, ValueWheel, vFooterSpace } from './components.js';
 
 const { ref, reactive, computed, watch, onMounted, onUnmounted, nextTick } = Vue;
 
@@ -100,12 +100,11 @@ export const PreSessionView = {
 export const ActiveSessionView = {
   props: { tpl: Object, appState: Object },
   emits: ['session-done'],
-  components: { DrumPicker, SetIndicator },
+  components: { DrumPicker, SetIndicator, ValueWheel },
   directives: { footerSpace: vFooterSpace },
   setup(props, { emit }) {
     // ── Session-level state ────────────────────────────────────────────────────
     const phase = ref('break');     // 'break' | 'in-set' | 'data-entry' | 'eval'
-    const dataCard = ref(0);           // 0=mass, 1=reps, 2=rpe
     const exIdx = ref(0);           // current exercise index
     const showExList = ref(false);
 
@@ -290,9 +289,11 @@ export const ActiveSessionView = {
 
     function loadDrumDefaults(exerciseId, setIndex) {
       const prevSet = getPrevSetForExercise(exerciseId, setIndex);
-      drumMass.value = prevSet?.weight ?? 0;
-      drumReps.value = prevSet?.reps ?? 8;
-      drumRpe.value = prevSet?.rpe ?? 7;
+      // Nothing to go by from earlier sessions: carry on from today's last real set
+      const start = prevSet || (completedSets.value[exerciseId] || []).filter(s => !s.skipped).pop();
+      drumMass.value = start?.weight ?? 0;
+      drumReps.value = start?.reps ?? 8;
+      drumRpe.value = start?.rpe ?? 7;
       prevSetData.value = prevSet;
     }
 
@@ -300,6 +301,7 @@ export const ActiveSessionView = {
     onMounted(async () => {
       prevLogs.value = (await getLogsForTemplate(props.tpl.id)).reverse();
       const aState = await getAppState();
+      const savedEntry = aState.activeSessionLog?.ui?.entry;
 
       if (aState.activeSessionLog) {
         // Auto-resume
@@ -370,6 +372,9 @@ export const ActiveSessionView = {
       }
 
       await loadDrumDefaults(curEx.value?.id, curSetNum.value);
+      if (phase.value === 'data-entry' && savedEntry) {
+        drumMass.value = savedEntry.weight; drumReps.value = savedEntry.reps; drumRpe.value = savedEntry.rpe;
+      }
       if (phase.value === 'post-set') {
         // Post-set card shows the set just logged
         const last = curSets.value[curSets.value.length - 1];
@@ -403,7 +408,8 @@ export const ActiveSessionView = {
     async function persist() {
       const exerciseLogs = buildExerciseLogs();
       sessionLog.value.exerciseLogs = exerciseLogs;
-      sessionLog.value.ui = { phase: phase.value, exIdx: exIdx.value, phaseStartedAt: phaseStart, lastSetDurationMs, closedIds: closedIds.value };
+      sessionLog.value.ui = { phase: phase.value, exIdx: exIdx.value, phaseStartedAt: phaseStart, lastSetDurationMs, closedIds: closedIds.value,
+        entry: phase.value === 'data-entry' ? { weight: drumMass.value, reps: drumReps.value, rpe: drumRpe.value } : null };
       sessionLog.value.lastActiveAt = new Date().toISOString();
       await patchAppState({ activeSessionLog: plain(sessionLog.value) });
     }
@@ -485,7 +491,6 @@ export const ActiveSessionView = {
     async function onDone() {
       lastSetDurationMs = Math.round(phaseSecs.value * 1000);
       phase.value = 'data-entry';
-      dataCard.value = 0;
       resetPhase();
       await persist();
     }
@@ -511,34 +516,49 @@ export const ActiveSessionView = {
       await persist();
     }
 
-    async function confirmDataCard() {
-      if (dataCard.value === 0) { dataCard.value = 1; return; }
-      if (dataCard.value === 1) { dataCard.value = 2; return; }
-      // Card 2 (RPE) confirmed → save set
-      if (dataCard.value === 2) {
-        const setNum = curSetNum.value + 1;
-        const exerciseId = curEx.value.id;
-        const setObj = {
-          setNumber: setNum,
-          skipped: false,
-          weight: drumMass.value,
-          reps: drumReps.value,
-          rpe: drumRpe.value,
-          setDurationMs: lastSetDurationMs,
-          restDurationMs: 0
-        };
-        if (!completedSets.value[exerciseId]) completedSets.value[exerciseId] = [];
-        completedSets.value[exerciseId].push(setObj);
-
-        if (curSetNum.value < (curEx.value.defaultSets || 3)) {
-          phase.value = 'break';
-          await loadDrumDefaults(exerciseId, curSetNum.value);
-        } else {
-          phase.value = 'post-set';
-        }
-        await persist();
-      }
+    // Back from set entry: the set never ended, so its clock picks up where it was
+    async function backToSet() {
+      if (phase.value !== 'data-entry') return;
+      phase.value = 'in-set';
+      phaseStart -= lastSetDurationMs;
+      try { localStorage.setItem('gymus_phase_start', phaseStart.toString()); } catch {}
+      tickPhase();
+      await persist();
     }
+
+    async function saveSet() {
+      if (phase.value !== 'data-entry') return;   // double tap
+      const exerciseId = curEx.value.id;
+      if (!completedSets.value[exerciseId]) completedSets.value[exerciseId] = [];
+      completedSets.value[exerciseId].push({
+        setNumber: curSetNum.value + 1,
+        skipped: false,
+        weight: drumMass.value,
+        reps: drumReps.value,
+        rpe: drumRpe.value,
+        setDurationMs: lastSetDurationMs,
+        restDurationMs: 0
+      });
+      if (curSetNum.value < (curEx.value.defaultSets || 3)) {
+        phase.value = 'break';
+        loadDrumDefaults(exerciseId, curSetNum.value);
+      } else {
+        phase.value = 'post-set';
+      }
+      await persist();
+    }
+
+    // Keep half-entered values safe from a reload
+    let entryTimer = null;
+    watch([drumMass, drumReps, drumRpe], () => {
+      if (phase.value !== 'data-entry') return;
+      clearTimeout(entryTimer);
+      entryTimer = setTimeout(() => { if (phase.value === 'data-entry') persist(); }, 300);
+    });
+    onUnmounted(() => clearTimeout(entryTimer));
+
+    // Weight 0 is a bodyweight set
+    const fmtLoad = (reps, weight) => weight ? reps + ' × ' + weight : reps + (reps === 1 ? ' rep' : ' reps');
 
     async function addMoreSet() {
       // User wants another set for this exercise beyond defaultSets
@@ -676,14 +696,14 @@ export const ActiveSessionView = {
     const curField = computed(() => EVAL_FIELDS[evalStep.value]);
 
     return {
-      phase, dataCard, exIdx, showExList, exercises, curEx, curSets, curSetNum, totalSets, progressGroups, stepNodes, stepLines, setTrack, trackReady, ICON_TICK, ICON_CHEVRON_DOWN,
+      phase, exIdx, showExList, exercises, curEx, curSets, curSetNum, totalSets, progressGroups, stepNodes, stepLines, setTrack, trackReady, ICON_TICK, ICON_CHEVRON_DOWN,
       sessionSecs, phaseSecs, fmtSecs, isWarmup,
       drumMass, drumReps, drumRpe, prevSetData,
       notes, completedSets,
       showEndOverlay, showEndEvalOverlay, showNotesStep,
       evalPhase, evalStep, evalVal, evalNotes, evalAnswers, EVAL_FIELDS, curField,
       evalSkipRow,
-      onReady, onDone, onSkipSet, confirmDataCard, addMoreSet, nextExercise,
+      onReady, onDone, onSkipSet, saveSet, backToSet, fmtLoad, addMoreSet, nextExercise,
       pickerAnchor, pickerTop, picking, togglePicker, closePicker,
       goToExercise, askEndSession, startEval, evalConfirm, evalSkip, endEvalNow, saveAndFinish,
       getPrevSetForExercise, getPrevExLog,
@@ -730,42 +750,31 @@ export const ActiveSessionView = {
     </div>
 
     <!-- ── DATA ENTRY PHASE (MASS / REPs / RPE) ───────────────────────────── -->
-    <div v-else-if="phase==='data-entry'" style="position:fixed;inset:0;background:var(--bg);z-index:300;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;padding-bottom:max(20px,env(safe-area-inset-bottom));">
-      <p class="label mb-2">Set {{ curSetNum + 1 }}</p>
+    <div v-else-if="phase==='data-entry'" class="entry">
+      <div class="entry-sets" role="img" :aria-label="'Set ' + (curSetNum + 1) + ' of ' + totalSets">
+        <i v-for="(st, si) in progressGroups[exIdx]?.sets" :key="si" :class="st"></i>
+      </div>
+      <div class="entry-body">
+        <ValueWheel v-model="drumReps" label="Reps" :step="1" :max="100" :major="5" :px="40" />
+        <ValueWheel v-model="drumMass" :label="drumMass ? 'Weight · kg' : 'Bodyweight'" :step="1.25" :grain="0.05" :max="500" :major="5" :coast="16" />
+        <ValueWheel v-model="drumRpe" label="RPE" :step="0.5" :grain="0.5" :max="10" :major="1" :px="34" />
+        <p v-if="prevSetData" class="entry-last">Last time <b>{{ fmtLoad(prevSetData.reps, prevSetData.weight) }}</b> RPE {{ prevSetData.rpe }}</p>
+      </div>
 
-      <!-- Card 0: MASS -->
-      <transition name="slide-up" mode="out-in">
-        <div v-if="dataCard===0" key="mass" style="width:100%; text-align:center;">
-          <p class="panel-heading">MASS</p>
-          <DrumPicker v-model="drumMass" :step="1.25" :min="0" :max="500" unit="kg" :decimals="2" />
-          <p v-if="prevSetData" class="panel-subtext">Prev: {{ prevSetData.weight }}</p>
-          <p v-if="drumMass === 0" class="text-sm text-muted mt-2" style="font-weight: 500;">Enter a weight above 0</p>
-          <button class="btn btn-primary mt-4" :disabled="drumMass === 0" @click="confirmDataCard">→</button>
+      <div class="footer-bar-spacer" v-footer-space></div>
+      <div class="footer-bar">
+        <div class="flex gap-2">
+          <button class="btn btn-outline" style="flex:1;" @click="backToSet">Back</button>
+          <button class="btn btn-accent" style="flex:2;" @click="saveSet">{{ drumMass ? 'Save set' : 'Save as bodyweight' }}</button>
         </div>
-
-        <!-- Card 1: REPs -->
-        <div v-else-if="dataCard===1" key="reps" style="width:100%; text-align:center;">
-          <p class="panel-heading">REPs</p>
-          <DrumPicker v-model="drumReps" :step="1" :min="0" :max="100" :decimals="0" />
-          <p v-if="prevSetData" class="panel-subtext">Prev: {{ prevSetData.reps }} reps</p>
-          <button class="btn btn-primary mt-6" @click="confirmDataCard">→</button>
-        </div>
-
-        <!-- Card 2: RPE -->
-        <div v-else-if="dataCard===2" key="rpe" style="width:100%; text-align:center;">
-          <p class="panel-heading">RPE</p>
-          <DrumPicker v-model="drumRpe" :step="0.5" :min="0" :max="10" :decimals="1" />
-          <p v-if="prevSetData" class="panel-subtext">Prev: {{ prevSetData.rpe }} RPE</p>
-          <button class="btn btn-accent mt-6" @click="confirmDataCard">→</button>
-        </div>
-      </transition>
+      </div>
     </div>
 
     <!-- ── POST-SET OPTIONS ────────────────────────────────────────────────── -->
     <div v-else-if="phase==='post-set'" style="position:fixed;inset:0;background:var(--bg);z-index:300;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;">
       <div class="card" style="width:100%; text-align:center; padding:32px 24px; margin-bottom:24px;">
         <p class="text-xs text-muted mb-3" style="letter-spacing:2px; text-transform:uppercase;">Set {{ curSetNum }} done</p>
-        <p style="font-size:28px; font-weight:800;">{{ drumReps }} × {{ drumMass }}</p>
+        <p style="font-size:28px; font-weight:800;">{{ fmtLoad(drumReps, drumMass) }}</p>
         <p class="text-secondary mt-1">RPE {{ drumRpe }}</p>
       </div>
       <button class="btn btn-primary mb-3" @click="nextExercise">Next exercise →</button>
@@ -833,7 +842,7 @@ export const ActiveSessionView = {
         <div class="prev-data-card">
           <p class="prev-data-label">LAST TIME</p>
           <div v-if="getPrevSetForExercise(curEx.id, curSetNum)" class="prev-set-row">
-            <span class="prev-set-main">{{ getPrevSetForExercise(curEx.id, curSetNum).reps }} × {{ getPrevSetForExercise(curEx.id, curSetNum).weight }}</span>
+            <span class="prev-set-main">{{ fmtLoad(getPrevSetForExercise(curEx.id, curSetNum).reps, getPrevSetForExercise(curEx.id, curSetNum).weight) }}</span>
             <span class="prev-set-rpe">RPE {{ getPrevSetForExercise(curEx.id, curSetNum).rpe }}</span>
           </div>
           <p v-else class="text-sm text-muted">No previous data</p>
@@ -852,7 +861,7 @@ export const ActiveSessionView = {
             <div :class="['completed-set-num', s.skipped?'skipped':'']">{{ s.setNumber }}</div>
             <div class="completed-set-data">
               <span v-if="s.skipped" class="text-muted">Skipped</span>
-              <span v-else>{{ s.reps }} × {{ s.weight }} <span class="text-secondary">@ RPE {{ s.rpe }}</span></span>
+              <span v-else>{{ fmtLoad(s.reps, s.weight) }} <span class="text-secondary">@ RPE {{ s.rpe }}</span></span>
             </div>
           </div>
         </div>

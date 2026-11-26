@@ -22,7 +22,7 @@ function fmtMs(ms) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 const fmtKg = w => w == null ? '–' : Number(w).toLocaleString('en-GB', { maximumFractionDigits: 2 });
-const fmtSet = s => `${fmtKg(s.weight)} kg × ${s.reps} @ RPE ${s.rpe}`;
+const fmtSet = s => `${s.weight ? fmtKg(s.weight) + ' kg' : 'Bodyweight'} × ${s.reps} @ RPE ${s.rpe}`;
 const mean = arr => {
   const v = arr.filter(x => x != null && !Number.isNaN(x));
   return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
@@ -701,7 +701,7 @@ export const AnalyticsView = {
                     <span class="set-row-num">{{ st.setNumber }}</span>
                     <span v-if="st.skipped" class="set-row-main">Skipped</span>
                     <template v-else>
-                      <span class="set-row-main">{{ st.weight }} kg × {{ st.reps }}</span>
+                      <span class="set-row-main">{{ st.weight ? st.weight + ' kg' : 'Bodyweight' }} × {{ st.reps }}</span>
                       <span class="set-row-rpe">RPE {{ st.rpe }}</span>
                     </template>
                   </div>

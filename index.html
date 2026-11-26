@@ -886,6 +886,184 @@
       margin: 0 auto 20px;
     }
 
+    /* ── Set entry: one screen, three values ── */
+    .entry {
+      position: fixed;
+      inset: 0;
+      z-index: 300;
+      display: flex;
+      flex-direction: column;
+      max-width: 480px;
+      margin: 0 auto;
+      padding: max(var(--space-5), env(safe-area-inset-top)) var(--space-4) 0;
+      overflow-y: auto;
+      background: var(--bg);
+    }
+
+    /* Covers the page behind on screens wider than the app column */
+    .entry::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      background: var(--bg);
+    }
+
+    .entry-body {
+      flex: 1 0 auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: var(--space-6);
+      padding: var(--space-4) 0;
+    }
+
+    /* Set progress: one segment per set, same colours as the stepper */
+    .entry-sets {
+      display: flex;
+      gap: 6px;
+      padding: var(--space-2) var(--space-2) 0;
+    }
+
+    .entry-sets i {
+      flex: 1;
+      height: 6px;
+      border-radius: 3px;
+      background: var(--border);
+    }
+
+    .entry-sets i.done {
+      background: var(--accent);
+    }
+
+    .entry-sets i.active {
+      background: var(--text-primary);
+    }
+
+    .entry-sets i.skipped {
+      background: var(--border-strong);
+    }
+
+    .entry-last {
+      font-size: var(--fs-small);
+      color: var(--text-secondary);
+    }
+
+    .entry-last b {
+      margin: 0 var(--space-1);
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    /* Number over a ruler */
+    .vw {
+      width: 100%;
+      text-align: center;
+    }
+
+    .vw-strip {
+      position: relative;
+      padding-top: var(--space-1);
+      touch-action: pan-y;
+      cursor: ew-resize;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .vw-value {
+      position: relative;
+      height: 56px;
+      max-width: 240px;
+      margin: 0 auto;
+      overflow: hidden;
+      -webkit-mask-image: linear-gradient(90deg, transparent, #000 25%, #000 75%, transparent);
+      mask-image: linear-gradient(90deg, transparent, #000 25%, #000 75%, transparent);
+    }
+
+    .vw-num,
+    .vw-input {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 48px !important;
+      font-weight: 800;
+      letter-spacing: -1.5px;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-primary);
+    }
+
+    .vw-num {
+      white-space: nowrap;
+      pointer-events: none;
+      will-change: transform, opacity;
+    }
+
+    .vw-input {
+      width: 180px;
+      height: 60px;
+      text-align: center;
+      background: var(--bg-card-alt);
+      border: none;
+      border-radius: var(--radius-sm);
+      outline: none;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .vw-strip.typing .vw-value {
+      -webkit-mask-image: none;
+      mask-image: none;
+    }
+
+    .vw-strip.typing .vw-num {
+      visibility: hidden;
+    }
+
+    .vw-strip.typing .vw-input {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .vw-ruler {
+      position: relative;
+      height: 16px;
+      margin: var(--space-1) auto 0;
+      max-width: 260px;
+      overflow: hidden;
+      -webkit-mask-image: linear-gradient(90deg, transparent, #000 30%, #000 70%, transparent);
+      mask-image: linear-gradient(90deg, transparent, #000 30%, #000 70%, transparent);
+    }
+
+    .vw-ruler i,
+    .vw-mark {
+      position: absolute;
+      bottom: 0;
+      left: 50%;
+      width: 2px;
+      margin-left: -1px;
+      border-radius: 1px;
+    }
+
+    .vw-ruler i {
+      height: 6px;
+      background: var(--border-strong);
+      will-change: transform;
+    }
+
+    .vw-ruler i.major {
+      height: 10px;
+      background: var(--text-muted);
+    }
+
+    .vw-mark {
+      height: 16px;
+      background: var(--accent);
+    }
+
     /* ── Exercise picker: unfolds under the exercise title ── */
     .picker-anchor {
       position: relative;

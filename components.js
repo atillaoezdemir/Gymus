@@ -153,3 +153,164 @@ export const vFooterSpace = {
   },
   unmounted(el) { el._ro?.disconnect(); }
 };
+
+// ── ValueWheel ───────────────────────────────────────────────────────────────
+// One big number over a ruler. Swipe anywhere on it: the ruler follows the
+// finger 1:1, coasts and settles on a tick. Tap left or right of the number to
+// nudge one step, or the number itself to type. Swipes land on multiples of
+// `step`; typing accepts anything on the finer `grain`.
+export const ValueWheel = {
+  props: {
+    modelValue: { type: Number, default: 0 },
+    label: { type: String, default: '' },
+    step: { type: Number, default: 1 },
+    grain: { type: Number, default: 1 },
+    min: { type: Number, default: 0 },
+    max: { type: Number, default: 999 },
+    major: { type: Number, default: 5 },     // a taller tick on multiples of this
+    px: { type: Number, default: 16 },       // tick spacing = finger travel per step
+    coast: { type: Number, default: 3 },     // most slots a flick can add
+  },
+  emits: ['update:modelValue'],
+  setup(props, { emit }) {
+    const input = ref(null);
+    const text = ref(null);                  // raw text while typing, else null
+    const origin = ref(props.modelValue);    // value sitting at slot 0
+    const pos = ref(0);                      // strip position in slots, fractional
+    const PX = props.px;
+    const SLIDE = 150;                       // px between numbers as they slide past
+
+    const tidy = v => parseFloat(Math.min(props.max, Math.max(props.min, v)).toFixed(4));
+    // Slot n counted from origin; an off-grid origin (7) sits between its grid neighbours
+    function at(n) {
+      if (!n) return origin.value;
+      const q = origin.value / props.step, e = 1e-6;
+      return tidy(((n > 0 ? Math.floor(q + e) : Math.ceil(q - e)) + n) * props.step);
+    }
+    const lo = () => -Math.ceil((origin.value - props.min) / props.step - 1e-6);
+    const hi = () => Math.ceil((props.max - origin.value) / props.step - 1e-6);
+    const clampSlot = n => Math.min(hi(), Math.max(lo(), n));
+    const current = () => at(clampSlot(Math.round(pos.value)));
+
+    function rebase(v) { origin.value = v; pos.value = 0; }
+    watch(() => props.modelValue, v => { if (v !== current()) { stop(); rebase(v); } });
+    function publish() { const v = current(); if (v !== props.modelValue) emit('update:modelValue', v); }
+
+    const value = computed(() => current());
+    // The number itself slides with the ruler; at rest only the middle one shows
+    const nums = computed(() => {
+      const mid = Math.round(pos.value), out = [];
+      for (let n = mid - 1; n <= mid + 1; n++) {
+        if (n < lo() || n > hi()) continue;
+        const d = n - pos.value, away = Math.min(1, Math.abs(d));
+        out.push({ n, v: at(n), style: { transform: `translate(-50%, -50%) translateX(${d * SLIDE}px) scale(${1 - 0.25 * away})`, opacity: 1 - away } });
+      }
+      return out;
+    });
+    const ticks = computed(() => {
+      const mid = Math.round(pos.value), out = [];
+      for (let n = mid - 12; n <= mid + 12; n++) {
+        if (n < lo() || n > hi()) continue;
+        const v = at(n), q = v / props.major;
+        out.push({ n, major: Math.abs(q - Math.round(q)) < 1e-6, x: (n - pos.value) * PX });
+      }
+      return out;
+    });
+
+    // ── Motion ──
+    let raf = null;
+    function stop() { if (raf) cancelAnimationFrame(raf); raf = null; }
+    function glide(target) {
+      stop();
+      const from = pos.value, dist = target - from;
+      const done = () => { raf = null; pos.value = target; publish(); rebase(current()); };
+      if (!dist || matchMedia('(prefers-reduced-motion: reduce)').matches) { done(); return; }
+      const ms = Math.min(1100, 240 + Math.abs(dist) * 45), t0 = performance.now();
+      const tick = now => {
+        const t = Math.min(1, Math.max(0, (now - t0) / ms));
+        pos.value = from + dist * (1 - Math.pow(1 - t, 3));
+        publish();
+        if (t < 1) raf = requestAnimationFrame(tick); else done();
+      };
+      raf = requestAnimationFrame(tick);
+    }
+
+    let drag = null;
+    function down(e) {
+      if (e.button > 0 || text.value !== null) return;
+      stop();
+      drag = { x: e.clientX, pos: pos.value, moved: false, trail: [[e.timeStamp, e.clientX]] };
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+    }
+    function move(e) {
+      if (!drag) return;
+      const dx = drag.x - e.clientX;
+      if (Math.abs(dx) > 6) drag.moved = true;
+      if (!drag.moved) return;
+      drag.trail.push([e.timeStamp, e.clientX]);
+      if (drag.trail.length > 6) drag.trail.shift();
+      let p = drag.pos + dx / PX;
+      if (p < lo()) p = lo() + (p - lo()) * 0.25;
+      if (p > hi()) p = hi() + (p - hi()) * 0.25;
+      pos.value = p;
+      publish();
+    }
+    function up(e) {
+      if (!drag) return;
+      const d = drag;
+      drag = null;
+      if (!d.moved) {
+        const r = e.currentTarget.getBoundingClientRect();
+        const off = e.clientX - (r.left + r.width / 2);
+        if (Math.abs(pos.value - Math.round(pos.value)) > 0.01) { glide(clampSlot(Math.round(pos.value))); return; }
+        const side = Math.abs(off) < 70 ? 0 : Math.sign(off);
+        if (side) glide(clampSlot(Math.round(pos.value) + side));
+        return;
+      }
+      const [t, x] = d.trail[0];
+      const still = e.timeStamp - d.trail[d.trail.length - 1][0] > 80;
+      const v = still || e.timeStamp <= t ? 0 : (x - e.clientX) / PX / (e.timeStamp - t);   // slots per ms
+      const extra = Math.max(-props.coast, Math.min(props.coast, v * 320));
+      glide(clampSlot(Math.round(pos.value + extra)));
+    }
+    function cancel() { if (drag) { drag = null; glide(clampSlot(Math.round(pos.value))); } }
+
+    // The middle number opens the keyboard; done on click, which iOS requires
+    let downX = 0;
+    function press(e) { downX = e.clientX; down(e); }
+    function tap(e) {
+      if (text.value !== null || Math.abs(e.clientX - downX) > 6) return;
+      const r = e.currentTarget.getBoundingClientRect();
+      if (Math.abs(e.clientX - (r.left + r.width / 2)) >= 70) return;
+      input.value.focus();
+      input.value.select();
+    }
+    const shown = computed(() => text.value ?? String(props.modelValue));
+    function onFocus() { stop(); rebase(props.modelValue); text.value = String(props.modelValue); }
+    function onInput(e) {
+      text.value = e.target.value;
+      const v = parseFloat(text.value.replace(',', '.'));
+      if (Number.isFinite(v)) { const g = tidy(Math.round(v / props.grain) * props.grain); if (g !== props.modelValue) emit('update:modelValue', g); }
+    }
+    function onBlur() { text.value = null; }
+
+    onUnmounted(stop);
+    return { input, text, shown, value, nums, ticks, PX, press, move, up, cancel, tap, onFocus, onInput, onBlur };
+  },
+  template: `
+    <div class="vw">
+      <span class="label">{{ label }}</span>
+      <div class="vw-strip" :class="{ typing: text !== null }" @pointerdown="press" @pointermove="move" @pointerup="up" @pointercancel="cancel" @click="tap">
+        <div class="vw-value">
+          <span v-for="it in nums" :key="it.n" class="vw-num" :style="it.style" aria-hidden="true">{{ it.v }}</span>
+          <input ref="input" class="vw-input" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" :aria-label="label"
+            :value="shown" @focus="onFocus" @input="onInput" @blur="onBlur" @keydown.enter="$event.target.blur()" />
+        </div>
+        <div class="vw-ruler" aria-hidden="true">
+          <i v-for="t in ticks" :key="t.n" :class="{ major: t.major }" :style="{ transform: 'translateX(' + t.x + 'px)' }"></i>
+          <b class="vw-mark"></b>
+        </div>
+      </div>
+    </div>
+  `
+};
