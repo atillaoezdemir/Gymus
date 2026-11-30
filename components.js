@@ -170,6 +170,7 @@ export const ValueWheel = {
     major: { type: Number, default: 5 },     // a taller tick on multiples of this
     px: { type: Number, default: 16 },       // tick spacing = finger travel per step
     coast: { type: Number, default: 3 },     // most slots a flick can add
+    tune: { type: String, default: '' },     // TEMP: shows sensitivity buttons, saved under this key
   },
   emits: ['update:modelValue'],
   setup(props, { emit }) {
@@ -177,7 +178,15 @@ export const ValueWheel = {
     const text = ref(null);                  // raw text while typing, else null
     const origin = ref(props.modelValue);    // value sitting at slot 0
     const pos = ref(0);                      // strip position in slots, fractional
-    const PX = props.px;
+    // TEMP tuning: px and coast are adjustable and remembered per wheel
+    const saved = (() => { try { return JSON.parse(localStorage.getItem('vw-tune-' + props.tune)) || {}; } catch { return {}; } })();
+    const pxv = ref(props.tune && saved.px ? saved.px : props.px);
+    const coastv = ref(props.tune && saved.coast != null ? saved.coast : props.coast);
+    function setTune(k, d) {
+      if (k === 'px') pxv.value = Math.max(4, Math.min(120, pxv.value + d));
+      else coastv.value = Math.max(0, Math.min(40, coastv.value + d));
+      try { localStorage.setItem('vw-tune-' + props.tune, JSON.stringify({ px: pxv.value, coast: coastv.value })); } catch {}
+    }
     const SLIDE = 150;                       // px between numbers as they slide past
 
     const tidy = v => parseFloat(Math.min(props.max, Math.max(props.min, v)).toFixed(4));
@@ -212,7 +221,7 @@ export const ValueWheel = {
       for (let n = mid - 12; n <= mid + 12; n++) {
         if (n < lo() || n > hi()) continue;
         const v = at(n), q = v / props.major;
-        out.push({ n, major: Math.abs(q - Math.round(q)) < 1e-6, x: (n - pos.value) * PX });
+        out.push({ n, major: Math.abs(q - Math.round(q)) < 1e-6, x: (n - pos.value) * pxv.value });
       }
       return out;
     });
@@ -249,7 +258,7 @@ export const ValueWheel = {
       if (!drag.moved) return;
       drag.trail.push([e.timeStamp, e.clientX]);
       if (drag.trail.length > 6) drag.trail.shift();
-      let p = drag.pos + dx / PX;
+      let p = drag.pos + dx / pxv.value;
       if (p < lo()) p = lo() + (p - lo()) * 0.25;
       if (p > hi()) p = hi() + (p - hi()) * 0.25;
       pos.value = p;
@@ -269,8 +278,8 @@ export const ValueWheel = {
       }
       const [t, x] = d.trail[0];
       const still = e.timeStamp - d.trail[d.trail.length - 1][0] > 80;
-      const v = still || e.timeStamp <= t ? 0 : (x - e.clientX) / PX / (e.timeStamp - t);   // slots per ms
-      const extra = Math.max(-props.coast, Math.min(props.coast, v * 320));
+      const v = still || e.timeStamp <= t ? 0 : (x - e.clientX) / pxv.value / (e.timeStamp - t);   // slots per ms
+      const extra = Math.max(-coastv.value, Math.min(coastv.value, v * 320));
       glide(clampSlot(Math.round(pos.value + extra)));
     }
     function cancel() { if (drag) { drag = null; glide(clampSlot(Math.round(pos.value))); } }
@@ -295,7 +304,7 @@ export const ValueWheel = {
     function onBlur() { text.value = null; }
 
     onUnmounted(stop);
-    return { input, text, shown, value, nums, ticks, PX, press, move, up, cancel, tap, onFocus, onInput, onBlur };
+    return { input, text, shown, value, nums, ticks, pxv, coastv, setTune, press, move, up, cancel, tap, onFocus, onInput, onBlur };
   },
   template: `
     <div class="vw">
@@ -310,6 +319,12 @@ export const ValueWheel = {
           <i v-for="t in ticks" :key="t.n" :class="{ major: t.major }" :style="{ transform: 'translateX(' + t.x + 'px)' }"></i>
           <b class="vw-mark"></b>
         </div>
+      </div>
+      <div v-if="tune" class="vw-tune">
+        <span>Hassasiyet</span>
+        <button type="button" @click="setTune('px', -2)">−</button><b>{{ pxv }}px</b><button type="button" @click="setTune('px', 2)">+</button>
+        <span>Savurma</span>
+        <button type="button" @click="setTune('coast', -1)">−</button><b>{{ coastv }}</b><button type="button" @click="setTune('coast', 1)">+</button>
       </div>
     </div>
   `

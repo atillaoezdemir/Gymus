@@ -755,9 +755,9 @@ export const ActiveSessionView = {
         <i v-for="(st, si) in progressGroups[exIdx]?.sets" :key="si" :class="st"></i>
       </div>
       <div class="entry-body">
-        <ValueWheel v-model="drumReps" label="Reps" :step="1" :max="100" :major="5" :px="40" />
-        <ValueWheel v-model="drumMass" :label="drumMass ? 'Weight · kg' : 'Bodyweight'" :step="1.25" :grain="0.05" :max="500" :major="5" :coast="16" />
-        <ValueWheel v-model="drumRpe" label="RPE" :step="0.5" :grain="0.5" :max="10" :major="1" :px="34" />
+        <ValueWheel v-model="drumReps" label="Reps" :step="1" :max="100" :major="5" :px="40" tune="reps" />
+        <ValueWheel v-model="drumMass" :label="drumMass ? 'Weight · kg' : 'Bodyweight'" :step="1.25" :grain="0.05" :max="500" :major="5" :coast="16" tune="weight" />
+        <ValueWheel v-model="drumRpe" label="RPE" :step="0.5" :grain="0.5" :max="10" :major="1" :px="34" tune="rpe" />
         <p v-if="prevSetData" class="entry-last">Last time <b>{{ fmtLoad(prevSetData.reps, prevSetData.weight) }}</b> RPE {{ prevSetData.rpe }}</p>
       </div>
 
