@@ -334,18 +334,8 @@ const CYCLES_SHOWN = 12;
 const ICON_CHEVRON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block"><path d="M9 6l6 6-6 6"/></svg>`;
 const ICON_BACK = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block"><path d="M15 6l-6 6 6 6"/></svg>`;
 
-// TEMPORARY: swipe thresholds for the month cards, tuned from buttons under the calendar
-const CAL_TUNE_KEY = 'vw-tune-cal';
-const calTune = Vue.reactive((() => {
-  const d = { dist: 10, time: 1000, sens: 1 };
-  try { return { ...d, ...JSON.parse(localStorage.getItem(CAL_TUNE_KEY)) }; } catch { return d; }
-})());
-function setCalTune(k, delta) {
-  if (k === 'dist') calTune.dist = Math.max(5, Math.min(150, calTune.dist + delta));
-  else if (k === 'time') calTune.time = Math.max(200, Math.min(2000, calTune.time + delta));
-  else calTune.sens = Math.round(Math.max(0.3, Math.min(3, calTune.sens + delta)) * 10) / 10;
-  try { localStorage.setItem(CAL_TUNE_KEY, JSON.stringify({ dist: calTune.dist, time: calTune.time, sens: calTune.sens })); } catch {}
-}
+// Month cards turn on a 10px flick within a second; the page moves 1:1 with the finger
+const CAL_SWIPE = { dist: 10, time: 1000 };
 
 // Horizontal swipe on a card: calls back with +1 (newer, finger moved left) or −1.
 // Vertical scrolling stays with the page (touch-action: pan-y in CSS).
@@ -358,7 +348,7 @@ const vSwipe = {
       if (!start) return;
       const dx = e.clientX - start.x, dy = e.clientY - start.y, dt = e.timeStamp - start.t;
       start = null;
-      const t = el._swipe.modifiers?.cal ? calTune : { dist: 40, time: 800 };
+      const t = el._swipe.modifiers?.cal ? CAL_SWIPE : { dist: 40, time: 800 };
       if (Math.abs(dx) < t.dist || Math.abs(dx) < Math.abs(dy) * 1.5 || dt > t.time) return;
       el._swiped = e.timeStamp;
       el._swipe.value(dx < 0 ? 1 : -1);
@@ -517,7 +507,7 @@ export const AnalyticsView = {
         if (pg.lock === 'x') e.currentTarget.setPointerCapture?.(e.pointerId);
       }
       if (pg.lock !== 'x') return;
-      let off = dx * calTune.sens;
+      let off = dx;
       // Resist past the first and last month
       if ((off > 0 && monthSel.value >= monthsBack.value) || (off < 0 && monthSel.value <= 0)) off *= 0.25;
       calDrag.value = Math.max(-pg.w, Math.min(pg.w, off));
@@ -557,7 +547,7 @@ export const AnalyticsView = {
       // A quick flick past the distance, or a long drag, turns the page;
       // flicking back the other way at the end cancels it
       const flickedBack = Math.sign(v) === -Math.sign(off) && Math.abs(v) > 0.3;
-      const go = can && !flickedBack && ((Math.abs(off) >= calTune.dist && dt <= calTune.time) || Math.abs(off) > p.w * 0.4);
+      const go = can && !flickedBack && ((Math.abs(off) >= CAL_SWIPE.dist && dt <= CAL_SWIPE.time) || Math.abs(off) > p.w * 0.4);
       settle(go ? (older ? p.w : -p.w) : 0, v, () => {
         if (go) { monthDir.value = older ? 'prev' : 'next'; monthSel.value += older ? 1 : -1; }
         calDrag.value = 0;
@@ -738,7 +728,7 @@ export const AnalyticsView = {
 
     return {
       loading, sessions, trained, section, SECTIONS,
-      cycle, cycleSel, slideDir, swipeCycle, calTune, setCalTune, month, monthSel, monthDir, pickMonth, feel,
+      cycle, cycleSel, slideDir, swipeCycle, month, monthSel, monthDir, pickMonth, feel,
       calPages, calDrag, calAnim, calPager, calDown, calMove, calUp, calClickGuard, openDay,
       exercises, ex, exSets, records, recent, openExercise, closeExercise,
       historyCycles, expanded, toggle,
@@ -796,17 +786,6 @@ export const AnalyticsView = {
                   </template>
                 </div>
               </div>
-            </div>
-            <!-- TEMPORARY: swipe tuning -->
-            <div class="vw-tune">
-              <span>Mesafe</span>
-              <button type="button" @click="setCalTune('dist', -5)">−</button><b>{{ calTune.dist }}px</b><button type="button" @click="setCalTune('dist', 5)">+</button>
-              <span>Süre</span>
-              <button type="button" @click="setCalTune('time', -100)">−</button><b>{{ calTune.time }}ms</b><button type="button" @click="setCalTune('time', 100)">+</button>
-            </div>
-            <div class="vw-tune">
-              <span>Hassasiyet</span>
-              <button type="button" @click="setCalTune('sens', -0.1)">−</button><b>{{ calTune.sens.toFixed(1) }}x</b><button type="button" @click="setCalTune('sens', 0.1)">+</button>
             </div>
           </section>
 
