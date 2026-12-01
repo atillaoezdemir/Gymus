@@ -333,6 +333,18 @@ const CYCLES_SHOWN = 12;
 const ICON_CHEVRON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block"><path d="M9 6l6 6-6 6"/></svg>`;
 const ICON_BACK = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block"><path d="M15 6l-6 6 6 6"/></svg>`;
 
+// TEMPORARY: swipe thresholds for the month cards, tuned from buttons under the calendar
+const CAL_TUNE_KEY = 'vw-tune-cal';
+const calTune = Vue.reactive((() => {
+  const d = { dist: 40, time: 800 };
+  try { return { ...d, ...JSON.parse(localStorage.getItem(CAL_TUNE_KEY)) }; } catch { return d; }
+})());
+function setCalTune(k, delta) {
+  if (k === 'dist') calTune.dist = Math.max(10, Math.min(150, calTune.dist + delta));
+  else calTune.time = Math.max(200, Math.min(2000, calTune.time + delta));
+  try { localStorage.setItem(CAL_TUNE_KEY, JSON.stringify({ dist: calTune.dist, time: calTune.time })); } catch {}
+}
+
 // Horizontal swipe on a card: calls back with +1 (newer, finger moved left) or −1.
 // Vertical scrolling stays with the page (touch-action: pan-y in CSS).
 const vSwipe = {
@@ -344,7 +356,8 @@ const vSwipe = {
       if (!start) return;
       const dx = e.clientX - start.x, dy = e.clientY - start.y, dt = e.timeStamp - start.t;
       start = null;
-      if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy) * 1.5 || dt > 800) return;
+      const t = el._swipe.modifiers?.cal ? calTune : { dist: 40, time: 800 };
+      if (Math.abs(dx) < t.dist || Math.abs(dx) < Math.abs(dy) * 1.5 || dt > t.time) return;
       el._swiped = e.timeStamp;
       el._swipe.value(dx < 0 ? 1 : -1);
     });
@@ -621,7 +634,7 @@ export const AnalyticsView = {
 
     return {
       loading, sessions, trained, section, SECTIONS,
-      cycle, cycleSel, slideDir, pickCycle, month, monthSel, monthDir, pickMonth, feel,
+      cycle, cycleSel, slideDir, pickCycle, calTune, setCalTune, month, monthSel, monthDir, pickMonth, feel,
       exercises, ex, exSets, records, recent, openExercise, closeExercise,
       historyCycles, expanded, toggle,
       fmtNum, fmtSigned, fmtDate, fmtDay, fmtLoad, plural, SPARK_W, SPARK_H, ICON_CHEVRON, ICON_BACK,
@@ -660,7 +673,7 @@ export const AnalyticsView = {
             <div class="an-bars"><canvas id="cy-chart"></canvas></div>
           </section>
 
-          <section class="card an-card an-swipe" v-swipe="d => pickMonth(monthSel - d)">
+          <section class="card an-card an-swipe" v-swipe.cal="d => pickMonth(monthSel - d)">
             <Transition :name="'an-slide-' + monthDir" mode="out-in">
               <div :key="month.key">
                 <div class="an-card-head">
@@ -674,9 +687,16 @@ export const AnalyticsView = {
                 </div>
               </div>
             </Transition>
+            <!-- TEMPORARY: swipe tuning -->
+            <div class="vw-tune">
+              <span>Mesafe</span>
+              <button type="button" @click="setCalTune('dist', -10)">−</button><b>{{ calTune.dist }}px</b><button type="button" @click="setCalTune('dist', 10)">+</button>
+              <span>Süre</span>
+              <button type="button" @click="setCalTune('time', -100)">−</button><b>{{ calTune.time }}ms</b><button type="button" @click="setCalTune('time', 100)">+</button>
+            </div>
           </section>
 
-          <section v-if="feel.length" class="card an-card an-card--list an-swipe" v-swipe="d => pickMonth(monthSel - d)">
+          <section v-if="feel.length" class="card an-card an-card--list an-swipe" v-swipe.cal="d => pickMonth(monthSel - d)">
             <Transition :name="'an-slide-' + monthDir" mode="out-in">
               <div :key="month.key">
                 <div class="an-card-head">
