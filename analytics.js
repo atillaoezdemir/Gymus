@@ -329,7 +329,6 @@ const SECTIONS = [
   { key: 'exercises', label: 'Exercises' },
   { key: 'history',   label: 'History' },
 ];
-const SECTION_KEY = 'gymus_analytics_section';
 const CYCLES_SHOWN = 12;
 
 const ICON_CHEVRON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block"><path d="M9 6l6 6-6 6"/></svg>`;
@@ -377,13 +376,11 @@ export const AnalyticsView = {
   setup() {
     const loading = ref(true);
     const sessions = ref([]);        // summaries, oldest → newest
-    let initialSection = 'overview';
-    try { initialSection = localStorage.getItem(SECTION_KEY) || 'overview'; } catch {}
-    const section = ref(SECTIONS.some(s => s.key === initialSection) ? initialSection : 'overview');
+    // Always opens on Overview; History is reached from the tab or a calendar day
+    const section = ref('overview');
     const selExId = ref(null);       // null = exercise list, else that exercise's page
     const expanded = ref(null);
 
-    watch(section, v => { try { localStorage.setItem(SECTION_KEY, v); } catch {} });
 
     // Sessions with no working set (opened and ended) would distort every trend
     const trained = computed(() => sessions.value.filter(s => !s.empty));
