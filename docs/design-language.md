@@ -80,3 +80,15 @@ overhangs padding rather than shrinking the hit area).
   title again or Escape). Bottom sheets are for confirmations only.
 - The same state looks the same everywhere: current = dark, done = green tick,
   started = green ring, waiting = grey dot.
+
+## Data and charts
+
+- Training is counted in **working sets**; strength in **estimated 1RM** per
+  exercise (best set for bodyweight moves). Tonnage (sets × reps × kg) is not
+  shown: summed across different lifts it tracks which day it was, not progress.
+- One accent colour for every chart. The current or latest item is drawn in
+  `--accent-dark`; everything else in `--accent`.
+- Changes are shown as absolute numbers (+2.5, −1), never percentages, and only
+  improvements are coloured (`--accent-dark`); a drop stays muted.
+- Lists of things with a trend use one row each: name and a quiet subline on the
+  left, a small sparkline, the current value on the right.
