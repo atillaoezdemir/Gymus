@@ -264,8 +264,10 @@ function comboConfig({ points, bodyweight }) {
 const fmtSetLine = (s, i) => `${i + 1}   ${fmtLoad(s)}  RPE ${s.rpe}`;
 
 // Sets per cycle, the selected cycle drawn darker
-const barColors = (cycles, sel) => cycles.map((c, i) => i === sel ? ACCENT_DARK : ACCENT + '73');
-const barHover = (cycles, sel) => cycles.map((c, i) => i === sel ? ACCENT_DARK : ACCENT);
+// Nothing picked: every bar in the accent. Picked: that bar dark, the rest faded.
+const barColors = (cycles, sel) => cycles.map((c, i) => sel == null ? ACCENT : i === sel ? ACCENT_DARK : ACCENT + '73');
+// No hover colour: on a phone it would stick to the last bar tapped and look picked
+const barHover = barColors;
 function barConfig(cycles, sel, onPick) {
   return {
     type: 'bar',
@@ -336,13 +338,14 @@ const ICON_BACK = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" s
 // TEMPORARY: swipe thresholds for the month cards, tuned from buttons under the calendar
 const CAL_TUNE_KEY = 'vw-tune-cal';
 const calTune = Vue.reactive((() => {
-  const d = { dist: 40, time: 800 };
+  const d = { dist: 10, time: 800, sens: 1 };
   try { return { ...d, ...JSON.parse(localStorage.getItem(CAL_TUNE_KEY)) }; } catch { return d; }
 })());
 function setCalTune(k, delta) {
-  if (k === 'dist') calTune.dist = Math.max(10, Math.min(150, calTune.dist + delta));
-  else calTune.time = Math.max(200, Math.min(2000, calTune.time + delta));
-  try { localStorage.setItem(CAL_TUNE_KEY, JSON.stringify({ dist: calTune.dist, time: calTune.time })); } catch {}
+  if (k === 'dist') calTune.dist = Math.max(5, Math.min(150, calTune.dist + delta));
+  else if (k === 'time') calTune.time = Math.max(200, Math.min(2000, calTune.time + delta));
+  else calTune.sens = Math.round(Math.max(0.3, Math.min(3, calTune.sens + delta)) * 10) / 10;
+  try { localStorage.setItem(CAL_TUNE_KEY, JSON.stringify({ dist: calTune.dist, time: calTune.time, sens: calTune.sens })); } catch {}
 }
 
 // Horizontal swipe on a card: calls back with +1 (newer, finger moved left) or −1.
@@ -391,7 +394,7 @@ export const AnalyticsView = {
     const curCycle = ref(null);       // appState.currentCycleNumber, to tell if the last one is still running
     const cycleLen = ref(null);       // sessions per cycle in the active programme
     const planNames = ref([]);        // its session names, in order
-    const cycles = computed(() => {
+    const allCycles = computed(() => {
       const out = [];
       for (const s of trained.value) {
         let c = out[out.length - 1];
@@ -401,21 +404,45 @@ export const AnalyticsView = {
       const last = out[out.length - 1];
       // Still running when it is the current cycle and not all of its sessions are done
       if (last) last.current = last.cycle === curCycle.value && (!cycleLen.value || last.sessions < cycleLen.value);
-      return out.slice(-CYCLES_SHOWN);
+      return out;
     });
+    const cycles = computed(() => allCycles.value.slice(-CYCLES_SHOWN));
 
-    // The cycle the top card shows; swipe or tap a bar to change it. Starts on the latest.
-    const cycleSel = ref(0);
+    // The top card shows totals over all cycles until a bar is picked (null).
+    // Swiping walks the cycles; past the newest it comes back to the totals.
+    const cycleSel = ref(null);
     const slideDir = ref('next');
-    function pickCycle(i) {
-      i = Math.max(0, Math.min(cycles.value.length - 1, i));
+    function setCycle(i, dir) {
       if (i === cycleSel.value) return;
-      slideDir.value = i > cycleSel.value ? 'next' : 'prev';
+      slideDir.value = dir;
       cycleSel.value = i;
     }
+    function swipeCycle(d) {
+      const n = cycles.value.length, i = cycleSel.value;
+      if (i == null) { if (d < 0 && n) setCycle(n - 1, 'prev'); return; }
+      const j = i + d;
+      if (j >= n) setCycle(null, 'next');
+      else if (j >= 0) setCycle(j, d > 0 ? 'next' : 'prev');
+    }
+    // Tapping the picked bar again goes back to the totals
+    function tapCycle(i) { setCycle(cycleSel.value === i ? null : i, cycleSel.value == null || i > cycleSel.value ? 'next' : 'prev'); }
     const cycle = computed(() => {
-      const cs = cycles.value, i = cycleSel.value, c = cs[i];
-      if (!c) return null;
+      const cs = cycles.value, i = cycleSel.value;
+      if (!cs.length) return null;
+      if (i == null) {
+        const all = allCycles.value, bySession = new Map();
+        // Session names in programme order, then any others as they first appear
+        for (const n of planNames.value) bySession.set(n, 0);
+        for (const c of all) for (const it of c.items) bySession.set(it.name, (bySession.get(it.name) || 0) + it.sets);
+        return {
+          key: 'all',
+          title: 'All cycles',
+          note: `${plural(all.length, 'cycle')} · ${fmtRange(all[0].from, all[all.length - 1].to)}`,
+          sets: sum(all.map(c => c.sets)),
+          split: [...bySession].filter(([, v]) => v).map(([name, sets]) => ({ name, sets })),
+        };
+      }
+      const c = cs[i];
       return {
         key: i,
         title: c.cycle != null ? `Cycle ${c.cycle}` : 'Sessions',
@@ -424,7 +451,7 @@ export const AnalyticsView = {
         // Sets per session; a running cycle also lists the sessions still to come
         split: [...c.items.map(it => ({ name: it.name, sets: it.sets })),
                 ...(c.current ? planNames.value.slice(c.items.length).map(name => ({ name, sets: null })) : [])],
-        range: fmtRange(c.from, c.to),
+        note: c.current ? 'In progress' : fmtRange(c.from, c.to),
       };
     });
 
@@ -442,36 +469,93 @@ export const AnalyticsView = {
       monthDir.value = n < monthSel.value ? 'next' : 'prev';
       monthSel.value = n;
     }
-    const month = computed(() => {
+    function monthData(n) {
       const now = new Date();
-      const m0 = new Date(now.getFullYear(), now.getMonth() - monthSel.value, 1);
+      const m0 = new Date(now.getFullYear(), now.getMonth() - n, 1);
       const days = new Date(m0.getFullYear(), m0.getMonth() + 1, 0).getDate();
       const today = startOfDay(now).getTime();
       const trainedOn = new Map();
       for (const s of trained.value) {
         if (s.date.getFullYear() !== m0.getFullYear() || s.date.getMonth() !== m0.getMonth()) continue;
         const d = s.date.getDate();
-        trainedOn.set(d, [...(trainedOn.get(d) || []), s.name]);
+        trainedOn.set(d, [...(trainedOn.get(d) || []), s]);
       }
       // Days of the months around it fill the grid, faded
       const lead = (m0.getDay() + 6) % 7, prevDays = new Date(m0.getFullYear(), m0.getMonth(), 0).getDate();
       const cells = Array.from({ length: lead }, (_, i) => ({ d: prevDays - lead + 1 + i, other: true }));
       for (let d = 1; d <= days; d++) {
         const t = new Date(m0.getFullYear(), m0.getMonth(), d).getTime();
-        cells.push({ d, on: trainedOn.has(d), names: (trainedOn.get(d) || []).join(', '), today: t === today, future: t > today });
+        const list = trainedOn.get(d) || [];
+        cells.push({ d, on: !!list.length, ids: list.map(x => x.id), names: list.map(x => x.name).join(', '), today: t === today, future: t > today });
       }
       for (let d = 1; cells.length < 42; d++) cells.push({ d, other: true });
       const sessionsN = [...trainedOn.values()].reduce((a, v) => a + v.length, 0);
-      const elapsed = monthSel.value === 0 ? now.getDate() : days;
+      const elapsed = n === 0 ? now.getDate() : days;
       return {
-        key: monthSel.value,
+        key: n,
         title: m0.toLocaleDateString('en-GB', { month: 'long', ...(m0.getFullYear() !== THIS_YEAR && { year: 'numeric' }) }),
         cells,
         sessions: sessionsN,
         perWeek: elapsed ? sessionsN / (elapsed / 7) : null,
-        oldest: monthSel.value === monthsBack.value, newest: monthSel.value === 0,
       };
-    });
+    }
+    const month = computed(() => monthData(monthSel.value));
+    // Older month on the left, newer on the right, so the pages follow the finger
+    const calPages = computed(() => [monthSel.value + 1, monthSel.value, monthSel.value - 1]
+      .map(k => k >= 0 && k <= monthsBack.value ? monthData(k) : null));
+
+    // Calendar pager: the month follows the finger and settles on release
+    const CAL_MS = 240;
+    const calDrag = ref(0), calAnim = ref(false), calPager = ref(null);
+    let pg = null, calDraggedAt = 0;
+    function calDown(e) {
+      if (calAnim.value || (e.button && e.button !== 0)) return;
+      pg = { x: e.clientX, y: e.clientY, t: e.timeStamp, lock: null, w: calPager.value?.offsetWidth || 320 };
+    }
+    function calMove(e) {
+      if (!pg) return;
+      const dx = e.clientX - pg.x, dy = e.clientY - pg.y;
+      if (!pg.lock) {
+        if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+        pg.lock = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+        if (pg.lock === 'x') e.currentTarget.setPointerCapture?.(e.pointerId);
+      }
+      if (pg.lock !== 'x') return;
+      let off = dx * calTune.sens;
+      // Resist past the first and last month
+      if ((off > 0 && monthSel.value >= monthsBack.value) || (off < 0 && monthSel.value <= 0)) off *= 0.25;
+      calDrag.value = Math.max(-pg.w, Math.min(pg.w, off));
+    }
+    function calUp(e) {
+      if (!pg) return;
+      const p = pg; pg = null;
+      if (p.lock !== 'x') return;
+      calDraggedAt = e.timeStamp;
+      const off = calDrag.value, dt = e.timeStamp - p.t, older = off > 0;
+      const can = older ? monthSel.value < monthsBack.value : monthSel.value > 0;
+      // A quick flick past the distance, or a long drag, turns the page
+      const go = can && ((Math.abs(off) >= calTune.dist && dt <= calTune.time) || Math.abs(off) > p.w * 0.4);
+      calAnim.value = true;
+      calDrag.value = go ? (older ? p.w : -p.w) : 0;
+      setTimeout(() => {
+        if (go) { monthDir.value = older ? 'prev' : 'next'; monthSel.value += older ? 1 : -1; }
+        calAnim.value = false;
+        calDrag.value = 0;
+      }, CAL_MS);
+    }
+    // A drag that ends on a day must not open it
+    function calClickGuard(e) { if (e.timeStamp - calDraggedAt < 400) e.stopPropagation(); }
+
+    // Tapping a training day opens it in History, centred on screen
+    function openDay(id) {
+      if (!id) return;
+      selExId.value = null;
+      expanded.value = id;
+      section.value = 'history';
+      nextTick(() => requestAnimationFrame(() => {
+        document.querySelector(`[data-sid="${id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }));
+    }
 
     // How sessions felt in the month the calendar shows; swipes with it
     const inMonth = n => {
@@ -594,7 +678,7 @@ export const AnalyticsView = {
       cycleLen.value = program?.sessionCount ?? null;
       planNames.value = program ? templates.filter(t => t.programId === program.id).sort((a, b) => a.sessionIndex - b.sessionIndex).map(t => t.name) : [];
       sessions.value = logs.map(l => summarize(l, nameById)).reverse();
-      cycleSel.value = Math.max(0, cycles.value.length - 1);
+      cycleSel.value = null;
       loading.value = false;
     }
 
@@ -611,7 +695,7 @@ export const AnalyticsView = {
       destroyCharts();
       nextTick(() => {
         if (loading.value) return;
-        if (section.value === 'overview' && trained.value.length) draw('cy-chart', barConfig(cycles.value, cycleSel.value, pickCycle));
+        if (section.value === 'overview' && trained.value.length) draw('cy-chart', barConfig(cycles.value, cycleSel.value, tapCycle));
         if (section.value === 'exercises' && ex.value && ex.value.points.length > 1) {
           draw('ex-chart', comboConfig({ points: ex.value.points, bodyweight: ex.value.bodyweight }));
         }
@@ -634,7 +718,8 @@ export const AnalyticsView = {
 
     return {
       loading, sessions, trained, section, SECTIONS,
-      cycle, cycleSel, slideDir, pickCycle, calTune, setCalTune, month, monthSel, monthDir, pickMonth, feel,
+      cycle, cycleSel, slideDir, swipeCycle, calTune, setCalTune, month, monthSel, monthDir, pickMonth, feel,
+      calPages, calDrag, calAnim, calPager, calDown, calMove, calUp, calClickGuard, openDay,
       exercises, ex, exSets, records, recent, openExercise, closeExercise,
       historyCycles, expanded, toggle,
       fmtNum, fmtSigned, fmtDate, fmtDay, fmtLoad, plural, SPARK_W, SPARK_H, ICON_CHEVRON, ICON_BACK,
@@ -657,12 +742,12 @@ export const AnalyticsView = {
 
         <!-- ── OVERVIEW ─────────────────────────────────────────────────── -->
         <div v-if="section==='overview'" class="an-stack">
-          <section v-if="cycle" class="card an-card an-swipe" v-swipe="d => pickCycle(cycleSel + d)">
+          <section v-if="cycle" class="card an-card an-swipe" v-swipe="swipeCycle">
             <Transition :name="'an-slide-' + slideDir" mode="out-in">
               <div :key="cycle.key">
                 <div class="an-card-head">
                   <span class="label">{{ cycle.title }}</span>
-                  <span class="an-head-note">{{ cycle.current ? 'In progress' : cycle.range }}</span>
+                  <span class="an-head-note">{{ cycle.note }}</span>
                 </div>
                 <p class="an-hero">{{ cycle.sets }}<span class="an-hero-unit">{{ cycle.sets === 1 ? 'set' : 'sets' }}</span></p>
                 <p class="an-facts an-facts--split">
@@ -673,26 +758,35 @@ export const AnalyticsView = {
             <div class="an-bars"><canvas id="cy-chart"></canvas></div>
           </section>
 
-          <section class="card an-card an-swipe" v-swipe.cal="d => pickMonth(monthSel - d)">
-            <Transition :name="'an-slide-' + monthDir" mode="out-in">
-              <div :key="month.key">
-                <div class="an-card-head">
-                  <span class="label">{{ month.title }}</span>
-                  <span class="an-head-note">{{ plural(month.sessions, 'session') }}<template v-if="month.perWeek != null"> · {{ fmtNum(month.perWeek, 1) }} a week</template></span>
-                </div>
-                <div class="an-cal an-cal--head" aria-hidden="true"><span v-for="(d, i) in ['M','T','W','T','F','S','S']" :key="i">{{ d }}</span></div>
-                <div class="an-cal">
-                  <span v-for="(c, i) in month.cells" :key="i" :title="c.names"
-                    :class="['an-cal-day', { on: c.on, today: c.today, future: c.future, other: c.other }]">{{ c.d }}</span>
+          <section class="card an-card an-cal-card" @pointerdown="calDown" @pointermove="calMove" @pointerup="calUp" @pointercancel="calUp" @click.capture="calClickGuard">
+            <div ref="calPager" class="an-pager">
+              <div class="an-pager-track" :style="{ transform: 'translateX(calc(-100% / 3 + ' + calDrag + 'px))', transition: calAnim ? 'transform 240ms cubic-bezier(.2,.7,.3,1)' : 'none' }">
+                <div v-for="(m, k) in calPages" :key="m ? m.key : 'x' + k" class="an-pager-page">
+                  <template v-if="m">
+                    <div class="an-card-head">
+                      <span class="label">{{ m.title }}</span>
+                      <span class="an-head-note">{{ plural(m.sessions, 'session') }}<template v-if="m.perWeek != null"> · {{ fmtNum(m.perWeek, 1) }} a week</template></span>
+                    </div>
+                    <div class="an-cal an-cal--head" aria-hidden="true"><span v-for="(d, i) in ['M','T','W','T','F','S','S']" :key="i">{{ d }}</span></div>
+                    <div class="an-cal">
+                      <span v-for="(c, i) in m.cells" :key="i" :title="c.names" :role="c.on ? 'button' : null"
+                        :class="['an-cal-day', { on: c.on, today: c.today, future: c.future, other: c.other }]"
+                        @click="c.on && openDay(c.ids[0])">{{ c.d }}</span>
+                    </div>
+                  </template>
                 </div>
               </div>
-            </Transition>
+            </div>
             <!-- TEMPORARY: swipe tuning -->
             <div class="vw-tune">
               <span>Mesafe</span>
-              <button type="button" @click="setCalTune('dist', -10)">−</button><b>{{ calTune.dist }}px</b><button type="button" @click="setCalTune('dist', 10)">+</button>
+              <button type="button" @click="setCalTune('dist', -5)">−</button><b>{{ calTune.dist }}px</b><button type="button" @click="setCalTune('dist', 5)">+</button>
               <span>Süre</span>
               <button type="button" @click="setCalTune('time', -100)">−</button><b>{{ calTune.time }}ms</b><button type="button" @click="setCalTune('time', 100)">+</button>
+            </div>
+            <div class="vw-tune">
+              <span>Hassasiyet</span>
+              <button type="button" @click="setCalTune('sens', -0.1)">−</button><b>{{ calTune.sens.toFixed(1) }}x</b><button type="button" @click="setCalTune('sens', 0.1)">+</button>
             </div>
           </section>
 
@@ -806,7 +900,7 @@ export const AnalyticsView = {
               <span class="an-head-note">{{ g.range }} · {{ plural(g.sets, 'set') }}</span>
             </div>
             <div class="card an-card an-card--list">
-              <div v-for="s in g.items" :key="s.id" class="an-hist">
+              <div v-for="s in g.items" :key="s.id" class="an-hist" :data-sid="s.id">
                 <button type="button" class="an-row an-row--tap" :aria-expanded="expanded===s.id" @click="toggle(s.id)">
                   <div class="an-row-main">
                     <p class="an-row-title">{{ s.name }} <span class="an-row-date">{{ fmtDay(s.date) }}</span></p>

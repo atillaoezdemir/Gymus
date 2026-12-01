@@ -1314,6 +1314,11 @@
     .an-slide-next-enter-from, .an-slide-prev-leave-to { transform: translateX(28px); opacity: 0; }
     .an-slide-next-leave-to, .an-slide-prev-enter-from { transform: translateX(-28px); opacity: 0; }
 
+    .an-cal-card { touch-action: pan-y; user-select: none; -webkit-user-select: none; overflow: hidden; }
+    .an-pager { overflow: hidden; margin: 0 -20px; }
+    .an-pager-track { display: flex; width: 300%; will-change: transform; }
+    .an-pager-page { width: calc(100% / 3); padding: 0 20px; flex-shrink: 0; }
+    .an-cal-day.on { cursor: pointer; }
     .an-cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; text-align: center; }
     .an-cal--head { margin: var(--space-4) 0 6px; font-size: 11px; font-weight: 700; color: var(--text-muted); }
     .an-cal-day { display: flex; align-items: center; justify-content: center; aspect-ratio: 1; max-height: 36px; margin: 0 auto; width: 100%; max-width: 36px; border-radius: 50%; font-size: 13px; font-weight: 500; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
