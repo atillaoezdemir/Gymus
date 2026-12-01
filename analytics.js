@@ -337,7 +337,7 @@ const ICON_BACK = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" s
 // TEMPORARY: swipe thresholds for the month cards, tuned from buttons under the calendar
 const CAL_TUNE_KEY = 'vw-tune-cal';
 const calTune = Vue.reactive((() => {
-  const d = { dist: 10, time: 800, sens: 1 };
+  const d = { dist: 10, time: 1000, sens: 1 };
   try { return { ...d, ...JSON.parse(localStorage.getItem(CAL_TUNE_KEY)) }; } catch { return d; }
 })());
 function setCalTune(k, delta) {
@@ -502,12 +502,11 @@ export const AnalyticsView = {
       .map(k => k >= 0 && k <= monthsBack.value ? monthData(k) : null));
 
     // Calendar pager: the month follows the finger and settles on release
-    const CAL_MS = 240;
     const calDrag = ref(0), calAnim = ref(false), calPager = ref(null);
     let pg = null, calDraggedAt = 0;
     function calDown(e) {
       if (calAnim.value || (e.button && e.button !== 0)) return;
-      pg = { x: e.clientX, y: e.clientY, t: e.timeStamp, lock: null, w: calPager.value?.offsetWidth || 320 };
+      pg = { x: e.clientX, y: e.clientY, t: e.timeStamp, lock: null, w: calPager.value?.offsetWidth || 320, trail: [] };
     }
     function calMove(e) {
       if (!pg) return;
@@ -522,6 +521,29 @@ export const AnalyticsView = {
       // Resist past the first and last month
       if ((off > 0 && monthSel.value >= monthsBack.value) || (off < 0 && monthSel.value <= 0)) off *= 0.25;
       calDrag.value = Math.max(-pg.w, Math.min(pg.w, off));
+      // Recent positions, to know how fast the page is moving when the finger lifts
+      pg.trail.push({ x: calDrag.value, t: e.timeStamp });
+      while (pg.trail.length > 2 && e.timeStamp - pg.trail[0].t > 80) pg.trail.shift();
+    }
+    // Ease the page to `to`, starting exactly at the finger's velocity v (px/ms) and
+    // slowing to a stop, so letting go never speeds the page up. The curve is a cubic
+    // with start slope sl and end slope 0: p(k) = sl·k + (3 − 2sl)·k² + (sl − 2)·k³.
+    function settle(to, v, done) {
+      const from = calDrag.value, dist = to - from, d = Math.abs(dist);
+      const speed = Math.sign(v) === Math.sign(dist) ? Math.abs(v) : 0;
+      // Start slope 1.5 makes the curve only slow down from the finger's speed, never
+      // speed up: T = 1.5 × distance / speed (bounded; a still finger gets 260ms)
+      const T = Math.max(160, Math.min(1000, speed > 0.02 ? 1.5 * d / speed : 260));
+      const sl = d ? Math.min(3, speed * T / d) : 0;
+      const t0 = performance.now();
+      calAnim.value = true;
+      const step = now => {
+        const k = Math.min(1, (now - t0) / T);
+        calDrag.value = from + dist * (sl * k + (3 - 2 * sl) * k * k + (sl - 2) * k * k * k);
+        if (k < 1) requestAnimationFrame(step);
+        else { done?.(); calAnim.value = false; }
+      };
+      requestAnimationFrame(step);
     }
     function calUp(e) {
       if (!pg) return;
@@ -529,16 +551,17 @@ export const AnalyticsView = {
       if (p.lock !== 'x') return;
       calDraggedAt = e.timeStamp;
       const off = calDrag.value, dt = e.timeStamp - p.t, older = off > 0;
+      const a = p.trail[0], b = p.trail[p.trail.length - 1];
+      const v = a && b && b.t > a.t ? (b.x - a.x) / (b.t - a.t) : 0;
       const can = older ? monthSel.value < monthsBack.value : monthSel.value > 0;
-      // A quick flick past the distance, or a long drag, turns the page
-      const go = can && ((Math.abs(off) >= calTune.dist && dt <= calTune.time) || Math.abs(off) > p.w * 0.4);
-      calAnim.value = true;
-      calDrag.value = go ? (older ? p.w : -p.w) : 0;
-      setTimeout(() => {
+      // A quick flick past the distance, or a long drag, turns the page;
+      // flicking back the other way at the end cancels it
+      const flickedBack = Math.sign(v) === -Math.sign(off) && Math.abs(v) > 0.3;
+      const go = can && !flickedBack && ((Math.abs(off) >= calTune.dist && dt <= calTune.time) || Math.abs(off) > p.w * 0.4);
+      settle(go ? (older ? p.w : -p.w) : 0, v, () => {
         if (go) { monthDir.value = older ? 'prev' : 'next'; monthSel.value += older ? 1 : -1; }
-        calAnim.value = false;
         calDrag.value = 0;
-      }, CAL_MS);
+      });
     }
     // A drag that ends on a day must not open it
     function calClickGuard(e) { if (e.timeStamp - calDraggedAt < 400) e.stopPropagation(); }
@@ -757,7 +780,7 @@ export const AnalyticsView = {
 
           <section class="card an-card an-cal-card" @pointerdown="calDown" @pointermove="calMove" @pointerup="calUp" @pointercancel="calUp" @click.capture="calClickGuard">
             <div ref="calPager" class="an-pager">
-              <div class="an-pager-track" :style="{ transform: 'translateX(calc(-100% / 3 + ' + calDrag + 'px))', transition: calAnim ? 'transform 240ms cubic-bezier(.2,.7,.3,1)' : 'none' }">
+              <div class="an-pager-track" :style="{ transform: 'translateX(calc(-100% / 3 + ' + calDrag + 'px))' }">
                 <div v-for="(m, k) in calPages" :key="m ? m.key : 'x' + k" class="an-pager-page">
                   <template v-if="m">
                     <div class="an-card-head">
