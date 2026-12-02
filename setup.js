@@ -2,7 +2,7 @@
 
 import {
   saveProgram, getTemplates, saveTemplate, deleteTemplate,
-  deleteActiveProgram, db
+  deleteActiveProgram, getAppState, patchAppState, db
 } from './db.js';
 import { DrumPicker, vFooterSpace } from './components.js';
 
@@ -550,13 +550,91 @@ export const EditProgrammeView = {
       emit('deleted');
     }
 
-    function startEditTpl(tpl) { editingTpl.value = JSON.parse(JSON.stringify(tpl)); }
+    function startEditTpl(tpl) { editingTpl.value = JSON.parse(JSON.stringify(tpl)); confirmDeleteTpl.value = false; }
+
+    // A new session goes to the end of the cycle
+    function startNewTpl() {
+      editingTpl.value = { programId: props.program.id, sessionIndex: props.templates.length, name: '', exercises: [blankExercise()] };
+      confirmDeleteTpl.value = false;
+    }
+
+    // Sessions per cycle follows the number of sessions
+    async function syncCount(n) { await db.programs.update(props.program.id, { sessionCount: n }); }
+
+    // ── Renamed exercises with history: ask whether that history follows the new name
+    const renameQueue = ref([]);     // [{ ex, from, to, logs }]
+    const renameAsk = computed(() => renameQueue.value[0] || null);
+    let renameChoices = [];
 
     async function saveTpl() {
       if (tplMissing.value) return;
-      await saveTemplate(editingTpl.value);
+      const t = editingTpl.value;
+      const before = props.templates.find(x => x.id === t.id);
+      const renamed = (before?.exercises || []).map(old => {
+        const ex = t.exercises.find(e => e.id === old.id);
+        return ex && ex.name.trim() !== old.name.trim() ? { ex, from: old.name.trim(), to: ex.name.trim() } : null;
+      }).filter(Boolean);
+      if (renamed.length) {
+        const logs = await db.sessionLogs.toArray();
+        for (const r of renamed) {
+          r.logs = logs.filter(l => (l.exerciseLogs || []).some(el => el.exerciseId === r.ex.id && (el.sets || []).some(st => !st.skipped))).length;
+        }
+      }
+      renameChoices = [];
+      renameQueue.value = renamed.filter(r => r.logs);
+      if (!renameQueue.value.length) await commitTpl();
+    }
+    async function answerRename(keep) {
+      renameChoices.push({ ...renameQueue.value[0], keep });
+      renameQueue.value = renameQueue.value.slice(1);
+      if (!renameQueue.value.length) await commitTpl();
+    }
+    // Backdrop tap: go back to editing without saving
+    function cancelRename() { renameQueue.value = []; renameChoices = []; }
+
+    async function commitTpl() {
+      const t = editingTpl.value;
+      const logs = renameChoices.length ? await db.sessionLogs.toArray() : [];
+      for (const c of renameChoices) {
+        if (c.keep) {
+          // Past logs take the new name, so History and Analytics read the same
+          for (const l of logs) {
+            let hit = false;
+            for (const el of (l.exerciseLogs || [])) if (el.exerciseId === c.ex.id) { el.exerciseName = c.to; hit = true; }
+            if (hit) await db.sessionLogs.put(l);
+          }
+        } else {
+          // A new identity: the old logs stay under the old name as a separate exercise
+          c.ex.id = genId();
+        }
+      }
+      renameChoices = [];
+      const isNew = !t.id;
+      await saveTemplate(t);
+      if (isNew) await syncCount(props.templates.length + 1);
       emit('refresh');
       editingTpl.value = null;
+    }
+
+    // ── Deleting a session: logged workouts keep their own copy of names and sets
+    const confirmDeleteTpl = ref(false);
+    async function deleteTpl() {
+      const t = editingTpl.value;
+      const idx = props.templates.findIndex(x => x.id === t.id);
+      await deleteTemplate(t.id);
+      const rest = props.templates.filter(x => x.id !== t.id);
+      for (let i = 0; i < rest.length; i++) if (rest[i].sessionIndex !== i) await db.sessionTemplates.update(rest[i].id, { sessionIndex: i });
+      await syncCount(rest.length);
+      // Keep "what's next" pointing at the same session; if that was the one deleted,
+      // the next one in the rotation is up (the first of the next cycle after the last)
+      const st = await getAppState();
+      let cur = st.currentSessionIndex || 0, cycle = st.currentCycleNumber || 1;
+      if (idx < cur) cur--;
+      else if (idx === cur && cur >= rest.length) { cur = 0; cycle++; }
+      await patchAppState({ currentSessionIndex: cur, currentCycleNumber: cycle });
+      confirmDeleteTpl.value = false;
+      editingTpl.value = null;
+      emit('refresh');
     }
 
     function addEx() {
@@ -574,7 +652,8 @@ export const EditProgrammeView = {
       return '';
     });
 
-    return { confirmDelete, doDelete, editingTpl, startEditTpl, saveTpl, addEx, removeEx, tplMissing, ICON_PLUS, ICON_X };
+    return { confirmDelete, doDelete, editingTpl, startEditTpl, startNewTpl, saveTpl, addEx, removeEx, tplMissing,
+      renameAsk, answerRename, cancelRename, confirmDeleteTpl, deleteTpl, plural, ICON_PLUS, ICON_X };
   },
   template: `
     <div>
@@ -611,6 +690,7 @@ export const EditProgrammeView = {
             <button v-else class="btn btn-sm btn-outline" style="width:auto;" @click="startEditTpl(tpl)">Edit</button>
           </div>
         </div>
+        <button class="add-slot" @click="startNewTpl"><span v-html="ICON_PLUS"></span> Add session</button>
       </div>
 
       <!-- Editing a template -->
@@ -634,7 +714,32 @@ export const EditProgrammeView = {
         </div>
         <button class="add-slot" @click="addEx"><span v-html="ICON_PLUS"></span> Add exercise</button>
         <p v-if="tplMissing" class="footer-hint mt-4" style="margin-bottom:0;">{{ tplMissing }}</p>
-        <button class="btn btn-accent mt-3" :disabled="!!tplMissing" @click="saveTpl">Save changes</button>
+        <button class="btn btn-accent mt-3" :disabled="!!tplMissing" @click="saveTpl">{{ editingTpl.id ? 'Save changes' : 'Add session' }}</button>
+
+        <!-- Rare and destructive: plain text, confirmed in place -->
+        <template v-if="editingTpl.id && templates.length > 1">
+          <button v-if="!confirmDeleteTpl" class="text-action text-danger mt-4" @click="confirmDeleteTpl=true">Delete this session</button>
+          <div v-else class="card mt-4" style="border-color:var(--danger); background:var(--danger-light);">
+            <p class="text-sm mb-3" style="color:var(--danger); font-weight:600;">Delete {{ editingTpl.name || 'this session' }}? Workouts you already logged stay in your history.</p>
+            <div class="flex gap-2">
+              <button class="btn btn-danger" style="flex:1;" @click="deleteTpl">Yes, delete</button>
+              <button class="btn btn-ghost" style="flex:1;" @click="confirmDeleteTpl=false">Cancel</button>
+            </div>
+          </div>
+        </template>
+      </div>
+
+      <!-- Renamed an exercise that has history: one question per exercise -->
+      <div v-if="renameAsk" class="overlay-backdrop" @click.self="cancelRename">
+        <div class="bottom-sheet">
+          <div class="bottom-sheet-handle"></div>
+          <p style="font-size:20px; font-weight:700; text-align:center; margin-bottom:6px;">{{ renameAsk.from }} → {{ renameAsk.to }}</p>
+          <p class="text-sm text-secondary" style="text-align:center; line-height:1.45; margin-bottom:20px;">
+            {{ renameAsk.from }} has {{ plural(renameAsk.logs, 'logged workout') }}. Should they count as {{ renameAsk.to }}?
+          </p>
+          <button class="btn btn-accent mb-3" @click="answerRename(true)">Yes, keep the history</button>
+          <button class="btn btn-ghost" @click="answerRename(false)">No, start a new record</button>
+        </div>
       </div>
     </div>
   `
