@@ -260,6 +260,9 @@
       color: var(--accent-dark);
     }
 
+    .menu-foot-link { display: block; width: 100%; min-height: 44px; margin-bottom: 8px; background: none; border: 0; font: inherit; font-size: var(--fs-small); font-weight: 600; color: var(--text-secondary); text-align: center; cursor: pointer; }
+    .menu-foot-link.active { color: var(--accent-dark); }
+
     .menu-item-icon {
       font-size: 20px;
       width: 24px;
@@ -2113,16 +2116,16 @@
     } from './db.js';
 
     import { DrumPicker, SetIndicator } from './components.js';
-    import { SetupView } from './setup.js';
+    import { SetupView, ImportExportView } from './setup.js';
     import { SessionView } from './session.js';
     import { AnalyticsView } from './analytics.js';
 
     const { createApp, ref, reactive, computed, onMounted } = Vue;
 
     const App = {
-      components: { SetupView, SessionView, AnalyticsView, DrumPicker, SetIndicator },
+      components: { SetupView, SessionView, AnalyticsView, ImportExportView, DrumPicker, SetIndicator },
       setup() {
-        const view = ref('session');   // 'session' | 'setup' | 'analytics'
+        const view = ref('session');   // 'session' | 'setup' | 'analytics' | 'backup'
         const menuOpen = ref(false);
         const program = ref(null);
         const templates = ref([]);
@@ -2158,7 +2161,7 @@
         async function onSetupSaved() { await loadData(); view.value = 'session'; }
         function onGoSetup() { view.value = 'setup'; }
 
-        const viewLabel = computed(() => ({ session: 'Session', setup: 'Setup', analytics: 'Analytics' }[view.value]));
+        const viewLabel = computed(() => ({ session: 'Session', setup: 'Setup', analytics: 'Analytics', backup: 'Backup' }[view.value]));
 
         return { view, menuOpen, program, templates, appState, loading, navigate, onRefresh, onSessionDone, onSetupSaved, onGoSetup, viewLabel };
       },
@@ -2211,6 +2214,8 @@
             </button>
           </nav>
           <div style="padding:0 24px;">
+            <!-- Rarely used, so a quiet link next to where the data lives, not a tab -->
+            <button :class="['menu-foot-link', view==='backup' ? 'active' : '']" @click="navigate('backup')">Backup &amp; restore</button>
             <p class="text-xs text-muted" style="text-align:center; line-height:1.5;">
               All data stored on this device.<br>No account, no server, no nonsense.
             </p>
@@ -2244,6 +2249,9 @@
             v-else-if="view==='analytics'"
             key="analytics"
           />
+          <div v-else-if="view==='backup'" key="backup" class="main-content">
+            <ImportExportView :active-template-id="appState?.activeSessionLog?.templateId ?? null" />
+          </div>
         </transition>
       </div>
     </template>

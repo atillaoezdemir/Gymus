@@ -684,7 +684,7 @@ export const EditProgrammeView = {
           <div class="flex items-center justify-between">
             <div>
               <p style="font-weight:700; font-size:16px;">{{ tpl.name }}</p>
-              <p class="text-xs text-secondary mt-1">{{ tpl.exercises?.length || 0 }} exercises</p>
+              <p class="text-xs text-secondary mt-1">{{ plural(tpl.exercises?.length || 0, 'exercise') }}</p>
             </div>
             <span v-if="tpl.id === activeTemplateId" class="text-xs text-muted" style="font-weight:600;">In progress</span>
             <button v-else class="btn btn-sm btn-outline" style="width:auto;" @click="startEditTpl(tpl)">Edit</button>
@@ -749,7 +749,7 @@ export const EditProgrammeView = {
 export const SetupView = {
   props: { program: Object, templates: Array, activeTemplateId: { type: Number, default: null } },
   emits: ['saved', 'refresh'],
-  components: { ConfigureCycleView, EditProgrammeView, ImportExportView },
+  components: { ConfigureCycleView, EditProgrammeView },
   setup(props, { emit }) {
     const tab = ref(props.program ? 'edit' : 'configure');
     // Creating or deleting a programme changes which tabs exist
@@ -763,16 +763,10 @@ export const SetupView = {
   },
   template: `
     <div class="main-content">
-      <!-- Sub-tabs: nothing to back up before a programme exists -->
-      <div v-if="program" class="seg" role="tablist">
-        <button role="tab" :aria-selected="tab==='edit'" :class="['seg-btn', tab==='edit' ? 'active' : '']" @click="tab='edit'">Programme</button>
-        <button role="tab" :aria-selected="tab==='export'" :class="['seg-btn', tab==='export' ? 'active' : '']" @click="tab='export'">Backup</button>
-      </div>
-
+      <!-- Backup lives in the menu: it is rare and about the whole device, not the programme -->
       <transition name="fade" mode="out-in">
         <ConfigureCycleView v-if="!program || tab==='configure'" key="cfg" :has-program="!!program" @saved="onSaved" />
         <EditProgrammeView  v-else-if="tab==='edit'" key="edit" :program="program" :templates="templates" :active-template-id="activeTemplateId" @deleted="onDeleted" @refresh="onRefresh" />
-        <ImportExportView   v-else key="export" :active-template-id="activeTemplateId" />
       </transition>
     </div>
   `
