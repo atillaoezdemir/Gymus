@@ -171,6 +171,7 @@ export const ValueWheel = {
     px: { type: Number, default: 16 },       // tick spacing = finger travel per step
     coast: { type: Number, default: 3 },     // most slots a flick can add
     tune: { type: String, default: '' },     // TEMP: shows sensitivity buttons, saved under this key
+    typeable: { type: Boolean, default: true },   // tapping the number opens the keyboard
   },
   emits: ['update:modelValue'],
   setup(props, { emit }) {
@@ -288,7 +289,7 @@ export const ValueWheel = {
     let downX = 0;
     function press(e) { downX = e.clientX; down(e); }
     function tap(e) {
-      if (text.value !== null || Math.abs(e.clientX - downX) > 6) return;
+      if (!props.typeable || text.value !== null || Math.abs(e.clientX - downX) > 6) return;
       const r = e.currentTarget.getBoundingClientRect();
       if (Math.abs(e.clientX - (r.left + r.width / 2)) >= 70) return;
       input.value.focus();
@@ -312,7 +313,7 @@ export const ValueWheel = {
       <div class="vw-strip" :class="{ typing: text !== null }" @pointerdown="press" @pointermove="move" @pointerup="up" @pointercancel="cancel" @click="tap">
         <div class="vw-value">
           <span v-for="it in nums" :key="it.n" class="vw-num" :style="it.style" aria-hidden="true">{{ it.v }}</span>
-          <input ref="input" class="vw-input" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" :aria-label="label"
+          <input v-if="typeable" ref="input" class="vw-input" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" :aria-label="label"
             :value="shown" @focus="onFocus" @input="onInput" @blur="onBlur" @keydown.enter="$event.target.blur()" />
         </div>
         <div class="vw-ruler" aria-hidden="true">
