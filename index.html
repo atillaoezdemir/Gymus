@@ -991,8 +991,22 @@
     .checkin-step i.active { background: var(--text-primary); }
     .checkin-step i.skipped { background: var(--border-strong); }
 
+    /* The wheel sits at the same height on every question: it owns the middle
+       row, and the question grows upward from just above it */
     .checkin-body {
+      display: grid;
+      grid-template-rows: 1fr auto 1fr;
+      justify-items: stretch;
       gap: var(--space-6);
+    }
+
+    .checkin-body .checkin-q {
+      grid-row: 1;
+      align-self: end;
+    }
+
+    .checkin-body .checkin-scale {
+      grid-row: 2;
     }
 
     .checkin-q {
