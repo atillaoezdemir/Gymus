@@ -628,23 +628,17 @@ export const ActiveSessionView = {
         setNumber: setNum, skipped: true, weight: 0, reps: 0, rpe: 0,
         setDurationMs: 0, restDurationMs: restMs
       };
+      // A skip ends the exercise: this set and every planned set after it are
+      // skipped (on the first set that's the whole exercise), so there is never
+      // a second skip within one exercise
       const ex = curEx.value;
       if (!completedSets.value[ex.id]) completedSets.value[ex.id] = [];
       const sets = completedSets.value[ex.id];
-      const whole = sets.length === 0;      // skipping the first set skips the whole exercise
       sets.push(setObj);
-      if (whole) {
-        for (let n = setNum + 1; n <= (ex.defaultSets || 3); n++)
-          sets.push({ setNumber: n, skipped: true, weight: 0, reps: 0, rpe: 0, setDurationMs: 0, restDurationMs: 0 });
-      }
+      for (let n = setNum + 1; n <= (ex.defaultSets || 3); n++)
+        sets.push({ setNumber: n, skipped: true, weight: 0, reps: 0, rpe: 0, setDurationMs: 0, restDurationMs: 0 });
       resetPhase();
-      if (curSetNum.value < (ex.defaultSets || 3)) {
-        phase.value = 'break';
-        await loadDrumDefaults(ex.id, curSetNum.value);
-        await persist();
-      } else {
-        await toNextExercise();
-      }
+      await toNextExercise();
     }
 
     async function cancelExtraSet() {

@@ -612,7 +612,7 @@ Skipping a set:
 
 
 
-\- “Skip set” records the set with skipped: true, weight/reps/rpe = null, but still timestamps it. Skipping the FIRST set skips the whole exercise (all its planned sets are recorded as skipped) and moves to the next one. Any other skip moves on exactly like a saved set. 
+\- “Skip set” records the set with skipped: true, weight/reps/rpe = null, but still timestamps it. A skip ends the exercise: that set and every planned set after it are recorded as skipped (on the first set, the whole exercise) and the session moves to the next exercise. So an exercise is never skipped twice, and returning to it later only offers extra sets, which can't be skipped. 
 
 
 
