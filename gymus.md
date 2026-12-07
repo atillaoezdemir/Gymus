@@ -596,7 +596,7 @@ Card 3 — RPE
 
 After Card 3:
 
-\- After the last planned set (saved or skipped): the exercise-finished screen. Top: the finished exercise's set bars (done green, skipped grey) with its name under them, and a quiet "End" on the right. Hero: "NEXT" + the next exercise's name and set count, or "ALL EXERCISES DONE" + the session time. Footer: Add set (outlined, 1) / Next exercise or Finish session (filled, 2). Finish session goes straight to the after-session questions (or the "Nothing logged yet" sheet if every set was skipped).
+\- After an exercise's last planned set (saved or skipped) the session goes straight on to the next exercise's rest; there is no in-between screen (the exercise name and stepper already show where you are). After the session's last set the "End session?" bottom sheet opens; "Keep going" stays on that exercise, where Ready adds an extra set. To add a set to an earlier exercise, pick it from the exercise list.
 
 \- Append the completed set to the in-progress exerciseLogs entry
 
@@ -612,7 +612,7 @@ Skipping a set:
 
 
 
-\- “Skip set” records the set with skipped: true, weight/reps/rpe = null, but still timestamps it. It moves on exactly like a saved set: back to rest while planned sets remain, else the exercise-finished screen. 
+\- “Skip set” records the set with skipped: true, weight/reps/rpe = null, but still timestamps it. Skipping the FIRST set skips the whole exercise (all its planned sets are recorded as skipped) and moves to the next one. Any other skip moves on exactly like a saved set. 
 
 
 

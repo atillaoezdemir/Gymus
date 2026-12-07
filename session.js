@@ -22,7 +22,7 @@ const ICON_CHEVRON_DOWN = `<svg width="14" height="14" viewBox="0 0 24 24" fill=
 const ICON_TICK = `<svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`;
 
 // Phases that are restored when the Session tab is reopened mid-session
-const RESUMABLE_PHASES = ['break', 'in-set', 'data-entry', 'post-set'];
+const RESUMABLE_PHASES = ['break', 'in-set', 'data-entry'];   // an old 'post-set' resumes as a break
 
 function fmt2(n) { return String(n).padStart(2, '0'); }
 function fmtSecs(s) {
@@ -498,11 +498,6 @@ export const ActiveSessionView = {
       if (phase.value === 'data-entry' && savedEntry) {
         drumMass.value = savedEntry.weight; drumReps.value = savedEntry.reps; drumRpe.value = savedEntry.rpe;
       }
-      if (phase.value === 'post-set') {
-        // Post-set card shows the set just logged
-        const last = curSets.value[curSets.value.length - 1];
-        if (last && !last.skipped) { drumMass.value = last.weight; drumReps.value = last.reps; drumRpe.value = last.rpe; }
-      }
       startTimers();
     });
 
@@ -626,17 +621,23 @@ export const ActiveSessionView = {
         setNumber: setNum, skipped: true, weight: 0, reps: 0, rpe: 0,
         setDurationMs: 0, restDurationMs: restMs
       };
-      if (!completedSets.value[curEx.value.id]) completedSets.value[curEx.value.id] = [];
-      completedSets.value[curEx.value.id].push(setObj);
-
-      if (curSetNum.value < (curEx.value.defaultSets || 3)) {
-        phase.value = 'break';
-        resetPhase();
-        await loadDrumDefaults(curEx.value.id, curSetNum.value);
-      } else {
-        phase.value = 'post-set';
+      const ex = curEx.value;
+      if (!completedSets.value[ex.id]) completedSets.value[ex.id] = [];
+      const sets = completedSets.value[ex.id];
+      const whole = sets.length === 0;      // skipping the first set skips the whole exercise
+      sets.push(setObj);
+      if (whole) {
+        for (let n = setNum + 1; n <= (ex.defaultSets || 3); n++)
+          sets.push({ setNumber: n, skipped: true, weight: 0, reps: 0, rpe: 0, setDurationMs: 0, restDurationMs: 0 });
       }
-      await persist();
+      resetPhase();
+      if (curSetNum.value < (ex.defaultSets || 3)) {
+        phase.value = 'break';
+        await loadDrumDefaults(ex.id, curSetNum.value);
+        await persist();
+      } else {
+        await toNextExercise();
+      }
     }
 
     // Back from set entry: the set never ended, so its clock picks up where it was
@@ -665,10 +666,10 @@ export const ActiveSessionView = {
       if (curSetNum.value < (curEx.value.defaultSets || 3)) {
         phase.value = 'break';
         loadDrumDefaults(exerciseId, curSetNum.value);
+        await persist();
       } else {
-        phase.value = 'post-set';
+        await toNextExercise();   // the rest clock keeps running into the next exercise
       }
-      await persist();
     }
 
     // Keep half-entered values safe from a reload
@@ -683,43 +684,27 @@ export const ActiveSessionView = {
     // Weight 0 is a bodyweight set
     const fmtLoad = (reps, weight) => weight ? reps + ' × ' + weight : reps + (reps === 1 ? ' rep' : ' reps');
 
-    async function addMoreSet() {
-      // User wants another set for this exercise beyond defaultSets
-      phase.value = 'break';
-      resetPhase();
-      await loadDrumDefaults(curEx.value?.id, curSetNum.value);
-      await persist();
-    }
-
     // Next unfinished exercise after the current one; then any left half-done
     function findNext() {
       const open = exercises.value.map((ex, i) => ({ ex, i }))
         .filter(({ ex, i }) => i !== exIdx.value && !isComplete(ex) && !closedIds.value.includes(ex.id));
       return open.find(o => o.i > exIdx.value) || open[0] || null;
     }
-    const nextEx = computed(() => phase.value === 'post-set' ? findNext()?.ex || null : null);
-    // The exercise just finished, one bar per logged set
-    const finishedSets = computed(() => (completedSets.value[curEx.value?.id] || []).map(st => st.skipped ? 'skipped' : 'done'));
 
-    async function nextExercise() {
-      // Move rest duration to last set (read it before the phase clock resets)
+    // After an exercise's last set: straight on to the next one. After the
+    // session's last set, offer to finish; "Keep going" stays here, where Ready
+    // adds an extra set.
+    async function toNextExercise() {
       const exId = curEx.value.id;
-      const sets = completedSets.value[exId];
-      const last = sets?.[sets.length - 1];
-      if (last && !last.restDurationMs) last.restDurationMs = Math.round(phaseSecs.value * 1000);
       const next = findNext();
       phase.value = 'break';
-      resetPhase();
       if (!closedIds.value.includes(exId)) closedIds.value.push(exId);
       if (next) {
         exIdx.value = next.i;
         await loadDrumDefaults(curEx.value?.id, curSetNum.value);
-        await persist();
-      } else {
-        await persist();
-        // "Finish session" was the button: go straight to rating, unless nothing was logged
-        if (nothingLogged.value) askEndSession(); else startEval();
       }
+      await persist();
+      if (!next) askEndSession();
     }
 
     // ── End session ────────────────────────────────────────────────────────────
@@ -782,7 +767,7 @@ export const ActiveSessionView = {
       drumMass, drumReps, drumRpe, prevSetData,
       notes, completedSets,
       showEndOverlay, nothingLogged, leaveEmpty, showNotesStep, evalPhase, evalNotes, AFTER_QUESTIONS, afterDone,
-      onReady, onDone, onSkipSet, saveSet, backToSet, fmtLoad, addMoreSet, nextExercise, nextEx, finishedSets,
+      onReady, onDone, onSkipSet, saveSet, backToSet, fmtLoad,
       pickerAnchor, pickerTop, picking, togglePicker, closePicker,
       goToExercise, askEndSession, startEval, saveAndFinish,
       getPrevSetForExercise, getPrevExLog,
@@ -824,34 +809,6 @@ export const ActiveSessionView = {
         <div class="flex gap-2">
           <button class="btn btn-outline" style="flex:1;" @click="backToSet">Back</button>
           <button class="btn btn-accent" style="flex:2;" @click="saveSet">{{ drumMass ? 'Save set' : 'Save as bodyweight' }}</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- ── EXERCISE FINISHED: what's next ─────────────────────────────────── -->
-    <div v-else-if="phase==='post-set'" class="entry">
-      <div class="post-top">
-        <div class="post-done">
-          <div class="entry-sets" role="img" :aria-label="curEx?.name + ': ' + finishedSets.filter(x => x === 'done').length + ' of ' + finishedSets.length + ' sets done'">
-            <i v-for="(st, si) in finishedSets" :key="si" :class="st"></i>
-          </div>
-          <span class="post-done-name">{{ curEx?.name }}</span>
-        </div>
-        <button class="header-end" @click="askEndSession">End</button>
-      </div>
-      <div class="entry-body">
-        <div class="checkin-q">
-          <span class="label">{{ nextEx ? 'Next' : 'All exercises done' }}</span>
-          <h2 v-if="nextEx">{{ nextEx.name }}</h2>
-          <h2 v-else>Session {{ fmtSecs(sessionSecs) }}</h2>
-          <p v-if="nextEx" class="post-sub">{{ nextEx.defaultSets || 3 }} sets</p>
-        </div>
-      </div>
-      <div class="footer-bar-spacer" v-footer-space></div>
-      <div class="footer-bar">
-        <div class="flex gap-2">
-          <button class="btn btn-outline" style="flex:1;" @click="addMoreSet">Add set</button>
-          <button class="btn btn-accent" style="flex:2;" @click="nextExercise">{{ nextEx ? 'Next exercise' : 'Finish session' }}</button>
         </div>
       </div>
     </div>
