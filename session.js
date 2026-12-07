@@ -595,10 +595,16 @@ export const ActiveSessionView = {
     }
 
     // ── Set controls ───────────────────────────────────────────────────────────
+    // A set beyond the planned ones (after "Keep going") can be cancelled but
+    // never skipped: skipping it would just reopen the End sheet, forever
+    const extraSet = computed(() => !!curEx.value && curSetNum.value >= (curEx.value.defaultSets || 3));
+    let breakStartedAt = 0;          // so a cancelled extra set gives the rest clock back
+
     async function onReady() {
       // Break between sets of the same exercise belongs to the previous set
       const last = curSets.value[curSets.value.length - 1];
       const restMs = Math.round(phaseSecs.value * 1000);
+      breakStartedAt = phaseStart;
       if (isWarmup.value && sessionLog.value.warmupMs == null) sessionLog.value.warmupMs = restMs;
       phase.value = 'in-set';
       resetPhase();
@@ -614,6 +620,7 @@ export const ActiveSessionView = {
     }
 
     async function onSkipSet() {
+      if (extraSet.value) return;
       const setNum = curSetNum.value + 1;
       let restMs = Math.round(phaseSecs.value * 1000);
       if (isWarmup.value && sessionLog.value.warmupMs == null) { sessionLog.value.warmupMs = restMs; restMs = 0; }
@@ -638,6 +645,14 @@ export const ActiveSessionView = {
       } else {
         await toNextExercise();
       }
+    }
+
+    async function cancelExtraSet() {
+      if (phase.value !== 'in-set' || !extraSet.value) return;
+      phase.value = 'break';
+      if (breakStartedAt) { phaseStart = breakStartedAt; try { localStorage.setItem('gymus_phase_start', phaseStart.toString()); } catch {} tickPhase(); }
+      else resetPhase();
+      await persist();
     }
 
     // Back from set entry: the set never ended, so its clock picks up where it was
@@ -767,7 +782,7 @@ export const ActiveSessionView = {
       drumMass, drumReps, drumRpe, prevSetData,
       notes, completedSets,
       showEndOverlay, nothingLogged, leaveEmpty, showNotesStep, evalPhase, evalNotes, AFTER_QUESTIONS, afterDone,
-      onReady, onDone, onSkipSet, saveSet, backToSet, fmtLoad,
+      onReady, onDone, onSkipSet, cancelExtraSet, extraSet, saveSet, backToSet, fmtLoad,
       pickerAnchor, pickerTop, picking, togglePicker, closePicker,
       goToExercise, askEndSession, startEval, saveAndFinish,
       getPrevSetForExercise, getPrevExLog,
@@ -901,11 +916,12 @@ export const ActiveSessionView = {
         <div class="footer-bar-spacer" v-footer-space></div>
         <div class="footer-bar">
           <div v-if="phase==='break'" class="flex gap-2">
-            <button class="btn btn-outline" style="flex:1;" @click="onSkipSet">Skip set</button>
+            <button v-if="!extraSet" class="btn btn-outline" style="flex:1;" @click="onSkipSet">Skip set</button>
             <button class="btn btn-accent" style="flex:2;" @click="onReady">Ready</button>
           </div>
           <div v-else-if="phase==='in-set'" class="flex gap-2">
-            <button class="btn btn-outline" style="flex:1;" @click="onSkipSet">Skip set</button>
+            <button v-if="extraSet" class="btn btn-outline" style="flex:1;" @click="cancelExtraSet">Cancel</button>
+            <button v-else class="btn btn-outline" style="flex:1;" @click="onSkipSet">Skip set</button>
             <button class="btn btn-primary" style="flex:2;" @click="onDone">Done</button>
           </div>
         </div>
