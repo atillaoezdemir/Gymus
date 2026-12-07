@@ -962,6 +962,68 @@
       color: var(--text-primary);
     }
 
+    /* ── Check-in: one 0–10 question per screen, set-entry layout ── */
+    .checkin-top {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      min-height: 44px;
+    }
+
+    .checkin-top .entry-sets {
+      flex: 1;
+      padding: 0 var(--space-2);
+    }
+
+    .checkin-back {
+      margin-left: calc(-1 * var(--space-3));
+      padding: 12px;
+    }
+
+    .checkin-body {
+      gap: var(--space-6);
+    }
+
+    .checkin-q {
+      text-align: center;
+      max-width: 340px;
+      margin: 0 auto;
+    }
+
+    .checkin-q h2 {
+      margin-top: var(--space-2);
+      font-size: var(--fs-title);
+      font-weight: 800;
+      letter-spacing: -0.4px;
+      line-height: 1.25;
+      text-wrap: balance;
+    }
+
+    .checkin-scale {
+      width: 100%;
+    }
+
+    /* The scale's two ends, named under the ruler */
+    .checkin-ends {
+      display: flex;
+      justify-content: space-between;
+      gap: var(--space-4);
+      max-width: 300px;
+      margin: var(--space-3) auto 0;
+      font-size: var(--fs-small);
+      color: var(--text-secondary);
+    }
+
+    .checkin-ends b {
+      margin: 0 6px;
+      font-weight: 700;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .checkin-ends span:first-child b { margin-left: 0; }
+    .checkin-ends span:last-child b { margin-right: 0; }
+
     /* Number over a ruler */
     .vw {
       width: 100%;

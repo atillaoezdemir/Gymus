@@ -61,17 +61,6 @@ const workSets = el => (el.sets || []).filter(s => !s.skipped);
 const e1rm = s => (s.reps > 0 && s.reps <= 12 && s.weight > 0) ? s.weight * (1 + s.reps / 30) : null;
 const bestOf = (sets, f) => { const v = sets.map(f).filter(x => x != null); return v.length ? Math.max(...v) : null; };
 
-// Evaluation composites (0–10)
-function readinessScore(e) {
-  if (!e) return null;
-  return mean([e.energyLevel, e.overallMuscleSoreness, e.jointComfort, e.bodyRecovery, e.preWorkoutNutrition]);
-}
-function mentalScore(e) {
-  if (!e) return null;
-  return mean([e.mentalFocus, e.overallSessionRpe, e.sessionEnjoyment,
-    e.preWorkoutStress != null ? 10 - e.preWorkoutStress : null, e.sleepQuality]);
-}
-
 // One derived record per logged session
 function summarize(log, nameById) {
   // Exercises the user touched (incl. skipped sets); untouched ones are noise
@@ -93,8 +82,6 @@ function summarize(log, nameById) {
     minutes: sessionMinutes(log),
     warmupMin: validRestMs(log.warmupMs) ? Math.max(1, Math.round(log.warmupMs / 60000)) : null,
     ev,
-    readiness: readinessScore(ev),
-    mental: mentalScore(ev),
     empty: all.length === 0,
   };
 }
@@ -576,10 +563,17 @@ export const AnalyticsView = {
       const cur = inMonth(monthSel.value).list, prev = inMonth(monthSel.value + 1);
       const prevName = prev.m0.toLocaleDateString('en-GB', { month: 'long' });
       const rows = [
-        { label: 'Readiness', of10: true, decimals: 1, f: s => s.readiness },
-        { label: 'Mental', of10: true, decimals: 1, f: s => s.mental },
-        { label: 'Session RPE', of10: true, decimals: 1, f: s => s.ev.overallSessionRpe },
+        // Check-in answers, one row each and in the order they're asked;
+        // no composites until the groupings are designed
         { label: 'Sleep', unit: 'h', decimals: 1, f: s => s.ev.sleepTime },
+        { label: 'Sleep quality', of10: true, decimals: 1, f: s => s.ev.sleepQuality },
+        { label: 'Recovery', of10: true, decimals: 1, f: s => s.ev.recovery },
+        { label: 'Joint pain', of10: true, decimals: 1, f: s => s.ev.jointPain },
+        { label: 'Stress', of10: true, decimals: 1, f: s => s.ev.preWorkoutStress },
+        { label: 'Motivation', of10: true, decimals: 1, f: s => s.ev.motivation },
+        { label: 'Session RPE', of10: true, decimals: 1, f: s => s.ev.overallSessionRpe },
+        { label: 'Performance', of10: true, decimals: 1, f: s => s.ev.performance },
+        { label: 'Enjoyment', of10: true, decimals: 1, f: s => s.ev.sessionEnjoyment },
         { label: 'Duration', unit: 'min', decimals: 0, f: s => s.minutes },
       ];
       const ok = v => v != null && !Number.isNaN(v);

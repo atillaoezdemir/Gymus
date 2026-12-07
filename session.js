@@ -1,7 +1,7 @@
 // session.js — Session tab (pre-session, active session, evaluation)
 
 import {
-  getAppState, patchAppState,
+  getAppState, patchAppState, getAllLogs,
   getLogsForTemplate, getLastLogForTemplate,
   addSessionLog, putSessionLog
 } from './db.js';
@@ -29,6 +29,133 @@ function fmtSecs(s) {
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
   return h > 0 ? `${h}:${fmt2(m)}:${fmt2(sec)}` : `${fmt2(m)}:${fmt2(sec)}`;
 }
+
+// ── Check-in questions ───────────────────────────────────────────────────────
+// Every answer is a whole number from 0 to 10, with both ends named. Before the
+// session: how the body arrives (sleep, recovery, pain since last time, stress,
+// motivation). After: how the session went. `first` is the starting value the
+// very first time; after that each question starts where it was last answered.
+const LOW = 'Not at all', HIGH = 'Extremely';
+export const BEFORE_QUESTIONS = [
+  { key: 'sleepTime', q: 'How many hours did you sleep last night?', lo: 'None', hi: 'or more', first: 7 },
+  { key: 'sleepQuality', q: 'How well did you sleep?', lo: 'Very poorly', hi: 'Excellent', first: 5 },
+  { key: 'recovery', q: 'How recovered do you feel?', lo: 'Not at all', hi: 'Fully', first: 5 },
+  { key: 'jointPain', q: 'Any joint or tendon pain since your last workout?', lo: 'None', hi: 'Worst', first: 0 },
+  { key: 'preWorkoutStress', q: 'How stressed do you feel?', lo: LOW, hi: HIGH, first: 5 },
+  { key: 'motivation', q: 'How motivated are you to train?', lo: LOW, hi: HIGH, first: 5 },
+];
+export const AFTER_QUESTIONS = [
+  { key: 'overallSessionRpe', q: 'How hard was the whole session?', lo: 'Rest', hi: 'Maximal', first: 5 },
+  { key: 'performance', q: 'How did you perform compared to what you expected?', lo: 'Far worse', hi: 'Far better', first: 5 },
+  { key: 'sessionEnjoyment', q: 'How much did you enjoy this session?', lo: LOW, hi: 'Very much', first: 5 },
+];
+
+// Last answer given to each question, newest session first
+async function lastAnswers(keys) {
+  const out = {};
+  for (const log of await getAllLogs()) {
+    const ev = log.evaluation || {};
+    for (const k of keys) if (out[k] == null && typeof ev[k] === 'number') out[k] = ev[k];
+    if (keys.every(k => out[k] != null)) break;
+  }
+  return out;
+}
+
+// One question per screen, same layout as set entry: progress segments on top,
+// the question, a 0–10 wheel with its ends named, Skip / Next in the footer.
+export const CheckIn = {
+  props: {
+    questions: Array,
+    title: String,                          // caps label above the question
+    finishLabel: { type: String, default: 'Next' },
+    cancellable: { type: Boolean, default: false },   // Back on the first question leaves
+  },
+  emits: ['done', 'cancel'],
+  components: { ValueWheel },
+  directives: { footerSpace: vFooterSpace },
+  setup(props, { emit }) {
+    const step = ref(0);
+    const answers = reactive({});
+    const starts = ref({});
+    const val = ref(5);
+    const skipRow = ref(0);
+    const askSkipAll = ref(false);
+    const ready = ref(false);
+    const cur = computed(() => props.questions[step.value]);
+    const last = computed(() => step.value === props.questions.length - 1);
+
+    const startOf = q => {
+      const v = answers[q.key] ?? starts.value[q.key] ?? q.first;
+      return Math.min(10, Math.max(0, v));
+    };
+    onMounted(async () => {
+      starts.value = await lastAnswers(props.questions.map(q => q.key));
+      val.value = startOf(cur.value);
+      ready.value = true;
+    });
+
+    function go(i) {
+      if (i >= props.questions.length) { emit('done', { ...answers }); return; }
+      step.value = i;
+      val.value = startOf(cur.value);
+    }
+    function next() { answers[cur.value.key] = val.value; skipRow.value = 0; go(step.value + 1); }
+    function skip() {
+      if (++skipRow.value >= 2) { askSkipAll.value = true; return; }
+      answers[cur.value.key] = null;
+      go(step.value + 1);
+    }
+    function skipAll() {
+      for (let i = step.value; i < props.questions.length; i++) answers[props.questions[i].key] = null;
+      askSkipAll.value = false;
+      emit('done', { ...answers });
+    }
+    function keepGoing() { askSkipAll.value = false; skipRow.value = 0; }
+    function back() {
+      if (step.value > 0) { skipRow.value = 0; go(step.value - 1); }
+      else if (props.cancellable) emit('cancel');
+    }
+    return { step, answers, cur, last, val, ready, askSkipAll, next, skip, skipAll, keepGoing, back };
+  },
+  template: `
+    <div class="entry checkin">
+      <div class="checkin-top">
+        <button v-if="step > 0 || cancellable" class="header-end checkin-back" @click="back">Back</button>
+        <div class="entry-sets" role="img" :aria-label="'Question ' + (step + 1) + ' of ' + questions.length">
+          <i v-for="(q, i) in questions" :key="q.key" :class="i === step ? 'active' : i < step ? (answers[q.key] == null ? 'skipped' : 'done') : ''"></i>
+        </div>
+      </div>
+      <div v-if="ready" class="entry-body checkin-body">
+        <div class="checkin-q">
+          <span class="label">{{ title }}</span>
+          <h2>{{ cur.q }}</h2>
+        </div>
+        <div class="checkin-scale">
+          <ValueWheel :key="cur.key" v-model="val" :label="''" :step="1" :grain="1" :min="0" :max="10" :major="5" :px="34" />
+          <div class="checkin-ends" aria-hidden="true">
+            <span><b>0</b>{{ cur.lo }}</span>
+            <span>{{ cur.hi }}<b>10</b></span>
+          </div>
+        </div>
+      </div>
+      <div class="footer-bar-spacer" v-footer-space></div>
+      <div class="footer-bar">
+        <div class="flex gap-2">
+          <button class="btn btn-outline" style="flex:1;" @click="skip">Skip</button>
+          <button class="btn btn-accent" style="flex:2;" @click="next">{{ last ? finishLabel : 'Next' }}</button>
+        </div>
+      </div>
+      <div v-if="askSkipAll" class="overlay-backdrop" @click.self="keepGoing">
+        <div class="bottom-sheet">
+          <div class="bottom-sheet-handle"></div>
+          <p style="font-size:20px; font-weight:700; text-align:center; margin-bottom:16px;">Skip the remaining questions?</p>
+          <button class="btn btn-outline mb-3" @click="skipAll">Skip all</button>
+          <button class="btn btn-ghost" @click="keepGoing">Keep answering</button>
+        </div>
+      </div>
+    </div>
+  `
+};
 
 // ── No Program View ───────────────────────────────────────────────────────────
 export const NoProgramView = {
@@ -98,9 +225,9 @@ export const PreSessionView = {
 
 // ── Active Session ───────────────────────────────────────────────────────────
 export const ActiveSessionView = {
-  props: { tpl: Object, appState: Object },
+  props: { tpl: Object, appState: Object, preEval: Object },
   emits: ['session-done'],
-  components: { DrumPicker, SetIndicator, ValueWheel },
+  components: { DrumPicker, SetIndicator, ValueWheel, CheckIn },
   directives: { footerSpace: vFooterSpace },
   setup(props, { emit }) {
     // ── Session-level state ────────────────────────────────────────────────────
@@ -355,7 +482,7 @@ export const ActiveSessionView = {
           endedAt: null,
           totalDuration: null,
           skipped: false,
-          evaluation: {},
+          evaluation: { ...(props.preEval || {}) },
           warmupMs: null,
           exerciseLogs: []
         };
@@ -599,71 +726,19 @@ export const ActiveSessionView = {
     const showEndOverlay = ref(false);
     function askEndSession() { showEndOverlay.value = true; }
 
-    // ── Evaluations ───────────────────────────────────────────────────────────
+    // ── After-session check-in, then notes ────────────────────────────────────
     const evalPhase = ref(false);
-    const evalStep = ref(0);
-    const evalSkipRow = ref(0);
-    const showEndEvalOverlay = ref(false);
-    const evalVal = ref(7);
+    const showNotesStep = ref(false);
     const evalNotes = ref('');
-
-    const EVAL_FIELDS = [
-      { key: 'energyLevel', label: 'Energy level', min: 0, max: 10, step: 1, default: 7 },
-      { key: 'overallMuscleSoreness', label: 'Muscle soreness', min: 0, max: 10, step: 1, default: 7 },
-      { key: 'jointComfort', label: 'Joint comfort', min: 0, max: 10, step: 1, default: 7 },
-      { key: 'bodyRecovery', label: 'Body recovery', min: 0, max: 10, step: 1, default: 7 },
-      { key: 'sleepTime', label: 'Sleep time (hours)', min: 0, max: 24, step: 0.5, default: 7 },
-      { key: 'preWorkoutNutrition', label: 'Pre-workout nutrition', min: 0, max: 10, step: 1, default: 7 },
-      { key: 'mentalFocus', label: 'Mental focus', min: 0, max: 10, step: 1, default: 7 },
-      { key: 'overallSessionRpe', label: 'Overall session RPE', min: 0, max: 10, step: 1, default: 8 },
-      { key: 'sessionEnjoyment', label: 'Session enjoyment', min: 0, max: 10, step: 1, default: 7 },
-      { key: 'preWorkoutStress', label: 'Pre-workout stress', min: 0, max: 10, step: 1, default: 3 },
-      { key: 'sleepQuality', label: 'Sleep quality', min: 0, max: 10, step: 1, default: 7 },
-    ];
-
-    const evalAnswers = reactive({});
+    const afterAnswers = ref({});
 
     function startEval() {
       showEndOverlay.value = false;
       evalPhase.value = true;
-      evalStep.value = 0;
-      evalSkipRow.value = 0;
-      evalVal.value = EVAL_FIELDS[0].default;
+      showNotesStep.value = false;
       clearInterval(phaseTimer); clearInterval(sessionTimer);
     }
-
-    function evalConfirm() {
-      const field = EVAL_FIELDS[evalStep.value];
-      evalAnswers[field.key] = evalVal.value;
-      evalSkipRow.value = 0;
-      if (evalStep.value < EVAL_FIELDS.length - 1) {
-        evalStep.value++;
-        evalVal.value = EVAL_FIELDS[evalStep.value].default;
-      } else {
-        showNotesStep.value = true;
-      }
-    }
-
-    const showNotesStep = ref(false);
-
-    function evalSkip() {
-      evalSkipRow.value++;
-      if (evalSkipRow.value >= 2) { showEndEvalOverlay.value = true; return; }
-      evalAnswers[EVAL_FIELDS[evalStep.value].key] = null;
-      if (evalStep.value < EVAL_FIELDS.length - 1) {
-        evalStep.value++;
-        evalVal.value = EVAL_FIELDS[evalStep.value].default;
-      } else {
-        showNotesStep.value = true;
-      }
-    }
-
-    function endEvalNow() {
-      // skip remaining evals
-      for (let i = evalStep.value; i < EVAL_FIELDS.length; i++) evalAnswers[EVAL_FIELDS[i].key] = null;
-      showEndEvalOverlay.value = false;
-      showNotesStep.value = true;
-    }
+    function afterDone(answers) { afterAnswers.value = answers; showNotesStep.value = true; }
 
     async function saveAndFinish() {
       const durationMin = Math.round(sessionSecs.value / 60);
@@ -673,7 +748,7 @@ export const ActiveSessionView = {
         sessionName: props.tpl.name,
         endedAt: new Date().toISOString(),
         totalDuration: durationMin,
-        evaluation: { ...evalAnswers, notes: evalNotes.value },
+        evaluation: { ...(sessionLog.value.evaluation || {}), ...afterAnswers.value, notes: evalNotes.value },
         exerciseLogs: buildExerciseLogs()
       });
 
@@ -693,61 +768,36 @@ export const ActiveSessionView = {
       emit('session-done');
     }
 
-    const curField = computed(() => EVAL_FIELDS[evalStep.value]);
-
     return {
       phase, exIdx, showExList, exercises, curEx, curSets, curSetNum, totalSets, progressGroups, stepNodes, stepLines, setTrack, trackReady, ICON_TICK, ICON_CHEVRON_DOWN,
       sessionSecs, phaseSecs, fmtSecs, isWarmup,
       drumMass, drumReps, drumRpe, prevSetData,
       notes, completedSets,
-      showEndOverlay, showEndEvalOverlay, showNotesStep,
-      evalPhase, evalStep, evalVal, evalNotes, evalAnswers, EVAL_FIELDS, curField,
-      evalSkipRow,
+      showEndOverlay, showNotesStep, evalPhase, evalNotes, AFTER_QUESTIONS, afterDone,
       onReady, onDone, onSkipSet, saveSet, backToSet, fmtLoad, addMoreSet, nextExercise,
       pickerAnchor, pickerTop, picking, togglePicker, closePicker,
-      goToExercise, askEndSession, startEval, evalConfirm, evalSkip, endEvalNow, saveAndFinish,
+      goToExercise, askEndSession, startEval, saveAndFinish,
       getPrevSetForExercise, getPrevExLog,
     };
   },
   template: `
   <div style="display:flex; flex-direction:column; height:100%;">
 
-    <!-- ── EVALUATION PHASE ──────────────────────────────────────────────── -->
-    <div v-if="evalPhase" style="position:fixed;inset:0;background:var(--bg);z-index:300;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 20px env(safe-area-inset-bottom);overflow-y:auto;">
-
-      <!-- Notes step -->
-      <div v-if="showNotesStep" style="flex:1;display:flex;flex-direction:column;justify-content:center;">
-        <p class="panel-heading">NOTES</p>
-        <p style="font-size:18px; font-weight:600; color:var(--text-secondary); margin-bottom:24px;">Any notes about this session?</p>
-        <textarea class="input" style="min-height:120px; resize:none;" v-model="evalNotes" placeholder="Optional…"></textarea>
-        <button class="btn btn-accent mt-4" @click="saveAndFinish">Save and finish</button>
+    <!-- ── AFTER-SESSION CHECK-IN, THEN NOTES ─────────────────────────────── -->
+    <div v-if="evalPhase && showNotesStep" class="entry">
+      <div class="entry-body" style="align-items:stretch;">
+        <div class="checkin-q">
+          <span class="label">Notes</span>
+          <h2>Anything to remember about this session?</h2>
+        </div>
+        <textarea class="input" style="min-height:120px; resize:none;" v-model="evalNotes" placeholder="Optional"></textarea>
       </div>
-
-      <!-- Eval cards -->
-      <div v-else style="flex:1;display:flex;flex-direction:column;justify-content:center;">
-        <div style="text-align:center; margin-bottom:32px;">
-          <p class="panel-heading">{{ curField.label.toUpperCase() }}</p>
-          <p style="font-size:15px; color:var(--text-secondary);">How would you rate it?</p>
-        </div>
-        <DrumPicker v-model="evalVal" :step="curField.step" :min="curField.min" :max="curField.max" :decimals="curField.step<1?1:0" />
-        <div class="flex gap-2 mt-6">
-          <button class="btn btn-accent" style="flex:2;" @click="evalConfirm">→</button>
-          <button class="btn btn-ghost" style="flex:1;" @click="evalSkip">Skip</button>
-        </div>
-        <p class="text-xs text-muted mt-3" style="text-align:center;">{{ evalStep+1 }} / {{ EVAL_FIELDS.length }}</p>
-
-        <!-- End eval overlay -->
-        <div v-if="showEndEvalOverlay" style="position:fixed;inset:0;background:rgba(44,42,39,0.5);z-index:500;display:flex;align-items:center;justify-content:center;padding:20px;">
-          <div class="card" style="width:100%;max-width:360px;">
-            <p style="font-size:18px; font-weight:700; margin-bottom:16px;">Skip remaining evaluations?</p>
-            <div class="flex gap-2">
-              <button class="btn btn-danger" style="flex:1;" @click="endEvalNow">Yes, skip all</button>
-              <button class="btn btn-ghost"  style="flex:1;" @click="showEndEvalOverlay=false">Continue</button>
-            </div>
-          </div>
-        </div>
+      <div class="footer-bar-spacer" v-footer-space></div>
+      <div class="footer-bar">
+        <button class="btn btn-accent" @click="saveAndFinish">Save and finish</button>
       </div>
     </div>
+    <CheckIn v-else-if="evalPhase" :questions="AFTER_QUESTIONS" title="After" finishLabel="Next" @done="afterDone" />
 
     <!-- ── DATA ENTRY PHASE (MASS / REPs / RPE) ───────────────────────────── -->
     <div v-else-if="phase==='data-entry'" class="entry">
@@ -900,10 +950,14 @@ export const ActiveSessionView = {
 export const SessionView = {
   props: { program: Object, templates: Array, appState: Object },
   emits: ['session-done', 'go-setup', 'refresh'],
-  components: { NoProgramView, PreSessionView, ActiveSessionView },
+  components: { NoProgramView, PreSessionView, ActiveSessionView, CheckIn },
   setup(props, { emit }) {
     // An in-progress session always takes over the Session tab
     const active = ref(!!props.appState?.activeSessionLog);
+    // Before-session check-in sits between "Let's do it" and the session clock
+    const checking = ref(false);
+    const preEval = ref(null);
+    function onChecked(answers) { preEval.value = answers; checking.value = false; active.value = true; }
 
     const curTemplate = computed(() => {
       if (!props.templates?.length) return null;
@@ -928,15 +982,16 @@ export const SessionView = {
       patchAppState({ currentSessionIndex: nextIdx, currentCycleNumber: nextCycle }).then(() => emit('refresh'));
     }
 
-    function onSessionDone() { active.value = false; emit('session-done'); }
+    function onSessionDone() { active.value = false; preEval.value = null; emit('session-done'); }
 
-    return { active, augmentedAppState, curTemplate, onSkip, onSessionDone };
+    return { active, checking, preEval, onChecked, augmentedAppState, curTemplate, onSkip, onSessionDone, BEFORE_QUESTIONS };
   },
   template: `
     <div style="flex:1; display:flex; flex-direction:column;">
       <NoProgramView  v-if="!program || !curTemplate" @go-setup="$emit('go-setup')" />
-      <ActiveSessionView v-else-if="active" :tpl="curTemplate" :appState="augmentedAppState" @session-done="onSessionDone" />
-      <PreSessionView    v-else :tpl="curTemplate" :appState="appState" @start="active=true" @skip="onSkip" />
+      <ActiveSessionView v-else-if="active" :tpl="curTemplate" :appState="augmentedAppState" :preEval="preEval" @session-done="onSessionDone" />
+      <CheckIn v-else-if="checking" :questions="BEFORE_QUESTIONS" title="Before" finishLabel="Start session" cancellable @done="onChecked" @cancel="checking=false" />
+      <PreSessionView    v-else :tpl="curTemplate" :appState="appState" @start="checking=true" @skip="onSkip" />
     </div>
   `
 };

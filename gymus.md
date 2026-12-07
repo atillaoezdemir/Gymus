@@ -162,37 +162,31 @@ Call navigator.storage.persist() on app startup. If denied, show a one-time soft
 
 &#x20; evaluation: {
 
-&#x20;   // Physical Metrics
+&#x20;   // Before the session (asked after "Let's do it", before the clock starts). All 0–10 whole numbers.
 
-&#x20;   energyLevel: number;           // 0-10scale
+&#x20;   sleepTime: number;          // hours slept last night, 0–10 (10 = 10 or more)
 
-&#x20;   oversllMuscleSoreness: number;        // 0-10 scale
+&#x20;   sleepQuality: number;       // 0 very poorly – 10 excellent
 
-&#x20;   jointComfort: number;          // 0-10 scale
+&#x20;   recovery: number;           // 0 not at all – 10 fully recovered (Perceived Recovery Status)
 
-&#x20;   bodyRecovery: boolean;     // 0-10 scale
+&#x20;   jointPain: number;          // joint/tendon pain SINCE THE LAST WORKOUT, 0 none – 10 worst. Asked here, not after the session, because tendon and joint pain often shows up ~24 h after loading; this answer belongs to the previous session
 
-&#x20;   sleepTime: number;           // 0-24h
+&#x20;   preWorkoutStress: number;   // 0 not at all – 10 extremely
 
-&#x20;   preWorkoutNutrition: number;       // 0-10 scale
+&#x20;   motivation: number;         // 0 not at all – 10 extremely
 
+&#x20;   // After the session
 
+&#x20;   overallSessionRpe: number;  // session RPE (Foster CR-10): 0 rest – 10 maximal. Asked, never computed from set RPEs
 
-&#x20;   // Mental Metrics
+&#x20;   performance: number;        // vs. expectation: 0 far worse – 10 far better (5 = as expected)
 
-&#x20;   mentalFocus: number;           // 0-10 scale
-
-&#x20;   overallSessionRpe: number;     // 0-10 scale
-
-sessionEnjoyment: number;      // 0-10 scale
-
-&#x20;   preWorkoutStress: number;      // 0-10 scale
-
-&#x20;   sleepQuality: number;          // 0-10 scale
-
-
+&#x20;   sessionEnjoyment: number;   // 0 not at all – 10 very much
 
 &#x20;   notes: String
+
+&#x20;   // Retired fields kept in older logs: energyLevel, overallMuscleSoreness, jointComfort, bodyRecovery, preWorkoutNutrition, mentalFocus
 
 &#x20; },
 
@@ -630,49 +624,15 @@ If the user finish the session or if the user skips one after another, ask "Want
 
 
 
-Step-by-step evaluation cards (same full-panel pattern with skip (if the user skips one after another, ask "Want to end the evaluation?" - this means all of the evaluation metrics are null)). The stopwatches have already stopped, so the panel will be even simpler. The card simply features a question and below it a modern, smooth-scrolling, horizontal number input acceptor:
+Check-in cards (before and after). One question per screen, same layout as the set-entry screen: progress segments on top, a caps label ("BEFORE" / "AFTER"), the question as the title, a horizontal 0–10 ValueWheel (step 1) and under it both ends named ("0 None … Worst 10"). Footer: Skip (outlined, 1) / Next (filled, 2); a Back text button top left. Skipping twice in a row asks "Skip the remaining questions?" in a bottom sheet (all remaining = null).
 
+\- Before: after "Let's do it", before the session clock starts: sleepTime, sleepQuality, recovery, jointPain, preWorkoutStress, motivation. Last button "Start session". Back on the first question returns to the pre-session card.
 
+\- After: after "End session → Yes, rate & finish" (clocks already stopped): overallSessionRpe, performance, sessionEnjoyment, then the notes screen with "Save and finish".
 
+\- Starting value: the answer given to that question last time (any session). The very first time: sleep 7 h, joint pain 0, everything else 5.
 
-
-&#x20;   // Physical Metrics
-
-&#x20;   energyLevel: number;           // 0-10 scale (start with placeholder 7)
-
-&#x20;   oversllMuscleSoreness: number;        // 0-10 scale (start with placeholder 7)
-
-&#x20;   jointComfort: number;          // 0-10 scale (start with placeholder 7)
-
-&#x20;   bodyRecovery: boolean;     // 0-10 scale (start with placeholder 7)
-
-&#x20;   sleepTime: number;           // 0-24h scale (start with placeholder 7)
-
-&#x20;   preWorkoutNutrition: number;       // 0-10 scale (start with placeholder 7)
-
-
-
-&#x20;   // Mental Metrics
-
-&#x20;   mentalFocus: number;           // 0-10 scale (start with placeholder 7)
-
-&#x20;   overallSessionRpe: number;     // 0-10 scale (start with placeholder 8)
-
-&#x20;   sessionEnjoyment: number;      // 0-10 scale (start with placeholder 7)
-
-&#x20;   preWorkoutStress: number;      // 0-10 scale (start with placeholder 3)
-
-&#x20;   sleepQuality: number;          // 0-10 scale (start with placeholder 7)
-
-
-
-&#x20;   notes: String
-
-
-
-
-
-Last of all show the button: “Save \& finish”
+\- No composite scores are computed from these answers yet; groupings will be designed later.
 
 
 
