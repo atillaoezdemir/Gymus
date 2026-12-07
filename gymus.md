@@ -634,6 +634,8 @@ Check-in cards (before and after). One question per screen, same layout as the s
 
 \- No composite scores are computed from these answers yet; groupings will be designed later.
 
+\- Ending a session with no set logged (skipped sets don't count) asks "Nothing logged yet — Skip this session, or do it later?": Do it later (filled) drops the in-progress session and shows the same session's card again; Skip session (outlined) moves to the next session like the pre-session Skip; Keep going (ghost) closes the sheet. No log is saved either way.
+
 
 
 On save:

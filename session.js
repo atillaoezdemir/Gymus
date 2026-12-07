@@ -128,7 +128,7 @@ export const CheckIn = {
           <h2>{{ cur.q }}</h2>
         </div>
         <div class="checkin-scale">
-          <ValueWheel :key="cur.key" v-model="val" :label="''" :step="1" :grain="1" :min="0" :max="10" :major="5" :px="34" />
+          <ValueWheel :key="cur.key" v-model="val" :label="''" :step="1" :grain="1" :min="0" :max="10" :major="5" :px="34" tune="checkin" />
           <div class="checkin-ends" aria-hidden="true">
             <span><b>0</b>{{ cur.lo }}</span>
             <span>{{ cur.hi }}<b>10</b></span>
@@ -146,7 +146,7 @@ export const CheckIn = {
         <div class="bottom-sheet">
           <div class="bottom-sheet-handle"></div>
           <p style="font-size:20px; font-weight:700; text-align:center; margin-bottom:16px;">Skip the remaining questions?</p>
-          <button class="btn btn-outline mb-3" @click="skipAll">Skip all</button>
+          <button class="btn btn-accent mb-3" @click="skipAll">Skip all</button>
           <button class="btn btn-ghost" @click="keepGoing">Keep answering</button>
         </div>
       </div>
@@ -223,7 +223,7 @@ export const PreSessionView = {
 // ── Active Session ───────────────────────────────────────────────────────────
 export const ActiveSessionView = {
   props: { tpl: Object, appState: Object, preEval: Object },
-  emits: ['session-done'],
+  emits: ['session-done', 'leave'],
   components: { DrumPicker, SetIndicator, ValueWheel, CheckIn },
   directives: { footerSpace: vFooterSpace },
   setup(props, { emit }) {
@@ -722,6 +722,14 @@ export const ActiveSessionView = {
     // ── End session ────────────────────────────────────────────────────────────
     const showEndOverlay = ref(false);
     function askEndSession() { showEndOverlay.value = true; }
+    // Nothing logged yet: ending means skipping the session or coming back later
+    const nothingLogged = computed(() => !Object.values(completedSets.value).some(sets => sets.some(st => !st.skipped)));
+    async function leaveEmpty(how) {
+      showEndOverlay.value = false;
+      clearInterval(phaseTimer); clearInterval(sessionTimer);
+      await patchAppState({ activeSessionLog: null });
+      emit('leave', how);   // 'skip' moves on to the next session, 'later' keeps this one up next
+    }
 
     // ── After-session check-in, then notes ────────────────────────────────────
     const evalPhase = ref(false);
@@ -770,7 +778,7 @@ export const ActiveSessionView = {
       sessionSecs, phaseSecs, fmtSecs, isWarmup,
       drumMass, drumReps, drumRpe, prevSetData,
       notes, completedSets,
-      showEndOverlay, showNotesStep, evalPhase, evalNotes, AFTER_QUESTIONS, afterDone,
+      showEndOverlay, nothingLogged, leaveEmpty, showNotesStep, evalPhase, evalNotes, AFTER_QUESTIONS, afterDone,
       onReady, onDone, onSkipSet, saveSet, backToSet, fmtLoad, addMoreSet, nextExercise,
       pickerAnchor, pickerTop, picking, togglePicker, closePicker,
       goToExercise, askEndSession, startEval, saveAndFinish,
@@ -933,9 +941,18 @@ export const ActiveSessionView = {
       <div v-if="showEndOverlay" class="overlay-backdrop" @click.self="showEndOverlay=false">
         <div class="bottom-sheet">
           <div class="bottom-sheet-handle"></div>
-          <p style="font-size:20px; font-weight:700; text-align:center; margin-bottom:16px;">End session?</p>
-          <button class="btn btn-accent mb-3" @click="startEval">Yes, rate &amp; finish</button>
-          <button class="btn btn-ghost"        @click="showEndOverlay=false">Keep going</button>
+          <template v-if="nothingLogged">
+            <p style="font-size:20px; font-weight:700; text-align:center; margin-bottom:4px;">Nothing logged yet</p>
+            <p class="text-sm text-secondary" style="text-align:center; margin-bottom:16px;">Skip this session, or do it later?</p>
+            <button class="btn btn-accent mb-3" @click="leaveEmpty('later')">Do it later</button>
+            <button class="btn btn-outline mb-3" @click="leaveEmpty('skip')">Skip session</button>
+            <button class="btn btn-ghost"        @click="showEndOverlay=false">Keep going</button>
+          </template>
+          <template v-else>
+            <p style="font-size:20px; font-weight:700; text-align:center; margin-bottom:16px;">End session?</p>
+            <button class="btn btn-accent mb-3" @click="startEval">Yes, rate &amp; finish</button>
+            <button class="btn btn-ghost"        @click="showEndOverlay=false">Keep going</button>
+          </template>
         </div>
       </div>
 
@@ -980,13 +997,18 @@ export const SessionView = {
     }
 
     function onSessionDone() { active.value = false; preEval.value = null; emit('session-done'); }
+    // Ended with nothing logged: no log is kept either way
+    function onLeave(how) {
+      active.value = false; preEval.value = null;
+      if (how === 'skip') onSkip(); else emit('refresh');
+    }
 
-    return { active, checking, preEval, onChecked, augmentedAppState, curTemplate, onSkip, onSessionDone, BEFORE_QUESTIONS };
+    return { active, checking, preEval, onChecked, augmentedAppState, curTemplate, onSkip, onSessionDone, onLeave, BEFORE_QUESTIONS };
   },
   template: `
     <div style="flex:1; display:flex; flex-direction:column;">
       <NoProgramView  v-if="!program || !curTemplate" @go-setup="$emit('go-setup')" />
-      <ActiveSessionView v-else-if="active" :tpl="curTemplate" :appState="augmentedAppState" :preEval="preEval" @session-done="onSessionDone" />
+      <ActiveSessionView v-else-if="active" :tpl="curTemplate" :appState="augmentedAppState" :preEval="preEval" @session-done="onSessionDone" @leave="onLeave" />
       <CheckIn v-else-if="checking" :questions="BEFORE_QUESTIONS" finishLabel="Start session" @done="onChecked" />
       <PreSessionView    v-else :tpl="curTemplate" :appState="appState" @start="checking=true" @skip="onSkip" />
     </div>
