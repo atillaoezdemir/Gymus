@@ -732,7 +732,6 @@ export const EditProgrammeView = {
       <!-- Renamed an exercise that has history: one question per exercise -->
       <div v-if="renameAsk" class="overlay-backdrop" @click.self="cancelRename">
         <div class="bottom-sheet">
-          <div class="bottom-sheet-handle"></div>
           <p style="font-size:20px; font-weight:700; text-align:center; margin-bottom:6px;">{{ renameAsk.from }} → {{ renameAsk.to }}</p>
           <p class="text-sm text-secondary" style="text-align:center; line-height:1.45; margin-bottom:20px;">
             {{ renameAsk.from }} has {{ plural(renameAsk.logs, 'logged workout') }}. Should they count as {{ renameAsk.to }}?

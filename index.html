@@ -875,7 +875,7 @@
       background: var(--bg-card);
       border-radius: var(--radius) var(--radius) 0 0;
       z-index: 401;
-      padding: 16px 20px;
+      padding: var(--space-5) 20px 16px;
       padding-bottom: max(32px, env(safe-area-inset-bottom));
       max-height: 75vh;
       overflow-y: auto;
@@ -883,14 +883,6 @@
 
     /* Plain text action for rare or destructive things (Delete this session) */
     .text-action { display: block; width: 100%; min-height: 44px; background: none; border: 0; font: inherit; font-size: var(--fs-small); font-weight: 600; text-align: center; cursor: pointer; }
-
-    .bottom-sheet-handle {
-      width: 40px;
-      height: 4px;
-      background: var(--border-strong);
-      border-radius: 2px;
-      margin: 0 auto 20px;
-    }
 
     /* ── Set entry: one screen, three values ── */
     .entry {

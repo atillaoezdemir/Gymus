@@ -144,7 +144,6 @@ export const CheckIn = {
       </div>
       <div v-if="askSkipAll" class="overlay-backdrop" @click.self="keepGoing">
         <div class="bottom-sheet">
-          <div class="bottom-sheet-handle"></div>
           <p style="font-size:20px; font-weight:700; text-align:center; margin-bottom:16px;">Skip the remaining questions?</p>
           <button class="btn btn-accent mb-3" @click="skipAll">Skip all</button>
           <button class="btn btn-ghost" @click="keepGoing">Keep answering</button>
@@ -940,7 +939,6 @@ export const ActiveSessionView = {
       <!-- End session overlay: outside the phase branches so it opens from any screen -->
       <div v-if="showEndOverlay" class="overlay-backdrop" @click.self="showEndOverlay=false">
         <div class="bottom-sheet">
-          <div class="bottom-sheet-handle"></div>
           <template v-if="nothingLogged">
             <p style="font-size:20px; font-weight:700; text-align:center; margin-bottom:4px;">Nothing logged yet</p>
             <p class="text-sm text-secondary" style="text-align:center; margin-bottom:16px;">Skip this session, or do it later?</p>
