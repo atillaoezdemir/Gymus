@@ -66,15 +66,14 @@ async function lastAnswers(keys) {
 export const CheckIn = {
   props: {
     questions: Array,
-    title: String,                          // caps label above the question
     finishLabel: { type: String, default: 'Next' },
-    cancellable: { type: Boolean, default: false },   // Back on the first question leaves
   },
-  emits: ['done', 'cancel'],
+  emits: ['done'],
   components: { ValueWheel },
   directives: { footerSpace: vFooterSpace },
   setup(props, { emit }) {
     const step = ref(0);
+    const reached = ref(0);                 // furthest question seen; going back keeps later ones tappable
     const answers = reactive({});
     const starts = ref({});
     const val = ref(5);
@@ -97,6 +96,7 @@ export const CheckIn = {
     function go(i) {
       if (i >= props.questions.length) { emit('done', { ...answers }); return; }
       step.value = i;
+      reached.value = Math.max(reached.value, i);
       val.value = startOf(cur.value);
     }
     function next() { answers[cur.value.key] = val.value; skipRow.value = 0; go(step.value + 1); }
@@ -111,23 +111,20 @@ export const CheckIn = {
       emit('done', { ...answers });
     }
     function keepGoing() { askSkipAll.value = false; skipRow.value = 0; }
-    function back() {
-      if (step.value > 0) { skipRow.value = 0; go(step.value - 1); }
-      else if (props.cancellable) emit('cancel');
-    }
-    return { step, answers, cur, last, val, ready, askSkipAll, next, skip, skipAll, keepGoing, back };
+    function jump(i) { skipRow.value = 0; go(i); }
+    return { step, reached, answers, cur, last, val, ready, askSkipAll, next, skip, skipAll, keepGoing, jump };
   },
   template: `
     <div class="entry checkin">
-      <div class="checkin-top">
-        <button v-if="step > 0 || cancellable" class="header-end checkin-back" @click="back">Back</button>
-        <div class="entry-sets" role="img" :aria-label="'Question ' + (step + 1) + ' of ' + questions.length">
-          <i v-for="(q, i) in questions" :key="q.key" :class="i === step ? 'active' : i < step ? (answers[q.key] == null ? 'skipped' : 'done') : ''"></i>
-        </div>
+      <!-- Progress segments; tap one already seen to jump to it -->
+      <div class="checkin-steps">
+        <button v-for="(q, i) in questions" :key="q.key" type="button" class="checkin-step" :disabled="i === step || i > reached" @click="jump(i)"
+          :aria-label="'Question ' + (i + 1) + ' of ' + questions.length" :aria-current="i === step ? 'step' : null">
+          <i :class="i === step ? 'active' : q.key in answers ? (answers[q.key] == null ? 'skipped' : 'done') : ''"></i>
+        </button>
       </div>
       <div v-if="ready" class="entry-body checkin-body">
         <div class="checkin-q">
-          <span class="label">{{ title }}</span>
           <h2>{{ cur.q }}</h2>
         </div>
         <div class="checkin-scale">
@@ -797,7 +794,7 @@ export const ActiveSessionView = {
         <button class="btn btn-accent" @click="saveAndFinish">Save and finish</button>
       </div>
     </div>
-    <CheckIn v-else-if="evalPhase" :questions="AFTER_QUESTIONS" title="After" finishLabel="Next" @done="afterDone" />
+    <CheckIn v-else-if="evalPhase" :questions="AFTER_QUESTIONS" finishLabel="Next" @done="afterDone" />
 
     <!-- ── DATA ENTRY PHASE (MASS / REPs / RPE) ───────────────────────────── -->
     <div v-else-if="phase==='data-entry'" class="entry">
@@ -990,7 +987,7 @@ export const SessionView = {
     <div style="flex:1; display:flex; flex-direction:column;">
       <NoProgramView  v-if="!program || !curTemplate" @go-setup="$emit('go-setup')" />
       <ActiveSessionView v-else-if="active" :tpl="curTemplate" :appState="augmentedAppState" :preEval="preEval" @session-done="onSessionDone" />
-      <CheckIn v-else-if="checking" :questions="BEFORE_QUESTIONS" title="Before" finishLabel="Start session" cancellable @done="onChecked" @cancel="checking=false" />
+      <CheckIn v-else-if="checking" :questions="BEFORE_QUESTIONS" finishLabel="Start session" @done="onChecked" />
       <PreSessionView    v-else :tpl="curTemplate" :appState="appState" @start="checking=true" @skip="onSkip" />
     </div>
   `

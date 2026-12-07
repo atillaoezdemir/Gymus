@@ -624,9 +624,9 @@ If the user finish the session or if the user skips one after another, ask "Want
 
 
 
-Check-in cards (before and after). One question per screen, same layout as the set-entry screen: progress segments on top, a caps label ("BEFORE" / "AFTER"), the question as the title, a horizontal 0–10 ValueWheel (step 1) and under it both ends named ("0 None … Worst 10"). Footer: Skip (outlined, 1) / Next (filled, 2); a Back text button top left. Skipping twice in a row asks "Skip the remaining questions?" in a bottom sheet (all remaining = null).
+Check-in cards (before and after). One question per screen, same layout as the set-entry screen: progress segments on top (tap a segment already seen to jump back to that question; no Back button), the question as the title, a horizontal 0–10 ValueWheel (step 1) and under it both ends named ("0 None … Worst 10"). Footer: Skip (outlined, 1) / Next (filled, 2). Skipping twice in a row asks "Skip the remaining questions?" in a bottom sheet (all remaining = null).
 
-\- Before: after "Let's do it", before the session clock starts: sleepTime, sleepQuality, recovery, jointPain, preWorkoutStress, motivation. Last button "Start session". Back on the first question returns to the pre-session card.
+\- Before: after "Let's do it", before the session clock starts: sleepTime, sleepQuality, recovery, jointPain, preWorkoutStress, motivation. Last button "Start session".
 
 \- After: after "End session → Yes, rate & finish" (clocks already stopped): overallSessionRpe, performance, sessionEnjoyment, then the notes screen with "Save and finish".
 
