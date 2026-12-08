@@ -97,10 +97,52 @@
     #app {
       max-width: 480px;
       margin: 0 auto;
-      min-height: 100svh;
+      height: 100%;
+      position: relative;
+    }
+
+    #app > div {
+      height: 100%;
+    }
+
+    /* Header + views. It is its own scroller so it can be pushed aside whole:
+       the menu sits underneath and is uncovered by sliding this to the right.
+       Only transformed while the menu is (partly) open, so fixed footers and
+       overlays inside it stay pinned to the screen the rest of the time. */
+    .shell {
+      position: relative;
+      z-index: 1;
+      height: 100%;
       display: flex;
       flex-direction: column;
-      position: relative;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior-y: contain;
+      background: var(--bg);
+      touch-action: pan-y;
+    }
+
+    .shell.pushed {
+      box-shadow: var(--shadow-lg);
+    }
+
+    .shell.settling,
+    .shell-scrim.settling {
+      transition: transform 280ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 280ms;
+    }
+
+    /* Dims the pushed content; tap or swipe it to close the menu */
+    .shell-scrim {
+      position: fixed;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      max-width: 480px;
+      margin: 0 auto;
+      z-index: 2;
+      background: rgba(44, 42, 39, 0.16);
+      touch-action: none;
     }
 
     /* Prevent iOS auto-zoom on inputs */
@@ -192,42 +234,24 @@
       transform: scale(1.3);
     }
 
-    /* ── Menu overlay ── */
-    .menu-backdrop {
-      position: fixed;
-      inset: 0;
-      background: rgba(44, 42, 39, 0.35);
-      z-index: 200;
-      backdrop-filter: blur(3px);
-    }
-
+    /* ── Menu: lies under the shell, uncovered as it slides right ── */
     .menu-panel {
       position: fixed;
       top: 0;
-      left: 0;
       bottom: 0;
-      width: 270px;
-      background: var(--bg-card);
-      z-index: 201;
-      padding: 0 0 40px;
+      left: max(0px, calc((100vw - 480px) / 2));
+      width: var(--drawer-w, 280px);
+      z-index: 0;
       display: flex;
       flex-direction: column;
-      box-shadow: var(--shadow-lg);
-    }
-
-    /* A copy of the app header's left end: same height, same line under it,
-       and the close button exactly where the menu button was */
-    .menu-header {
-      display: flex;
-      align-items: center;
-      box-sizing: content-box;
-      min-height: 60px;
-      padding: env(safe-area-inset-top) 8px 0 calc(8px + env(safe-area-inset-left));
-      border-bottom: 1px solid var(--border);
+      padding: calc(env(safe-area-inset-top) + var(--space-5)) 0 max(var(--space-6), env(safe-area-inset-bottom));
+      padding-left: env(safe-area-inset-left);
+      background: var(--bg-card);
+      touch-action: pan-y;
     }
 
     .menu-items {
-      padding: var(--space-4) var(--space-3);
+      padding: 0 var(--space-3);
       display: flex;
       flex-direction: column;
       gap: 4px;
@@ -1832,19 +1856,6 @@
       left: -20px;
     }
 
-    .menu-enter-active,
-    .menu-leave-active {
-      transition: transform 220ms ease;
-    }
-
-    .menu-enter-from {
-      transform: translateX(-100%);
-    }
-
-    .menu-leave-to {
-      transform: translateX(-100%);
-    }
-
     /* ── Utility ── */
     .mt-1 {
       margin-top: 4px
@@ -2248,7 +2259,76 @@
       components: { SetupView, SessionView, AnalyticsView, ImportExportView, DrumPicker, SetIndicator },
       setup() {
         const view = ref('session');   // 'session' | 'setup' | 'analytics' | 'backup'
-        const menuOpen = ref(false);
+        // ── Push menu (drawer) ──
+        const drawerW = ref(Math.min(280, Math.round(window.innerWidth * 0.8)));
+        const drawerX = ref(0);        // px the shell is pushed right
+        const drawerAnim = ref(false); // settling with a transition
+        const menuOpen = ref(false);   // where it is settling to / resting at
+        function settle(open) {
+          menuOpen.value = open;
+          const x = open ? drawerW.value : 0;
+          if (x === drawerX.value) { drawerAnim.value = false; return; }
+          drawerAnim.value = true;
+          drawerX.value = x;
+          // transitionend can be missed (interrupted, page hidden): don't stay transformed
+          clearTimeout(settleTimer);
+          settleTimer = setTimeout(() => { drawerAnim.value = false; }, 400);
+        }
+        let settleTimer = null;
+        function onShellSettled(e) { if (e.propertyName === 'transform') { clearTimeout(settleTimer); drawerAnim.value = false; } }
+        const openMenu = () => settle(true);
+        const closeMenu = () => settle(false);
+        const toggleMenu = () => settle(!menuOpen.value);
+        // Transform only while away from rest, so fixed children stay screen-pinned
+        const shellStyle = computed(() => (drawerX.value > 0 || drawerAnim.value) ? { transform: `translateX(${drawerX.value}px)` } : {});
+        const scrimStyle = computed(() => ({ transform: `translateX(${drawerX.value}px)`, opacity: drawerX.value / drawerW.value }));
+
+        // Swipe right to open (anywhere that isn't itself a horizontal control),
+        // swipe left on the menu or the pushed content to close
+        const NO_DRAWER = '.entry, .overlay-backdrop, .bottom-sheet, .vw-strip, .an-swipe, .an-cal-card, .picker-panel, input, textarea, select, [style*="touch-action"]';
+        let g = null, draggedAt = 0;
+        function gDown(e) {
+          if (e.button > 0 || loading.value) return;
+          const atRest = drawerX.value === 0 && !drawerAnim.value;
+          if (atRest && e.target.closest?.(NO_DRAWER)) return;
+          g = { x: e.clientX, y: e.clientY, base: drawerX.value, lock: null, trail: [[e.timeStamp, e.clientX]] };
+        }
+        function gMove(e) {
+          if (!g) return;
+          const dx = e.clientX - g.x, dy = e.clientY - g.y;
+          if (!g.lock) {
+            if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+            g.lock = Math.abs(dx) > Math.abs(dy) * 1.3 ? 'x' : 'y';
+            // From rest only a rightward swipe means anything
+            if (g.lock === 'x' && g.base === 0 && dx < 0) g.lock = 'y';
+            if (g.lock === 'x') { clearTimeout(settleTimer); drawerAnim.value = false; }
+          }
+          if (g.lock !== 'x') return;
+          drawerX.value = Math.max(0, Math.min(drawerW.value, g.base + dx));
+          g.trail.push([e.timeStamp, e.clientX]);
+          if (g.trail.length > 6) g.trail.shift();
+        }
+        function gUp(e) {
+          if (!g) return;
+          const p = g; g = null;
+          if (p.lock !== 'x') return;
+          draggedAt = e.timeStamp;
+          const [t0, x0] = p.trail[0];
+          const v = e.timeStamp > t0 ? (e.clientX - x0) / (e.timeStamp - t0) : 0;   // px per ms
+          settle(Math.abs(v) > 0.3 ? v > 0 : drawerX.value > drawerW.value / 2);
+        }
+        function gCancel() { if (g?.lock === 'x') settle(drawerX.value > drawerW.value / 2); g = null; }
+        // A drag must not end in a tap on whatever it started on
+        function clickGuard(e) { if (e.timeStamp - draggedAt < 350) { e.stopPropagation(); e.preventDefault(); } }
+        function onResize() { drawerW.value = Math.min(280, Math.round(window.innerWidth * 0.8)); if (menuOpen.value) drawerX.value = drawerW.value; }
+        onMounted(() => {
+          window.addEventListener('pointerdown', gDown, { passive: true });
+          window.addEventListener('pointermove', gMove, { passive: true });
+          window.addEventListener('pointerup', gUp);
+          window.addEventListener('pointercancel', gCancel);
+          window.addEventListener('click', clickGuard, true);
+          window.addEventListener('resize', onResize);
+        });
         const program = ref(null);
         const templates = ref([]);
         const appState = ref(null);
@@ -2276,7 +2356,7 @@
 
         // Reload from DB on every navigation: views mutate appState (e.g. starting a
         // session) without telling App, so props would otherwise be stale on remount.
-        async function navigate(v) { menuOpen.value = false; await loadData(); view.value = v; }
+        async function navigate(v) { closeMenu(); await loadData(); view.value = v; }
 
         async function onRefresh() { await loadData(); }
         async function onSessionDone() { await loadData(); }
@@ -2285,7 +2365,7 @@
 
         const viewLabel = computed(() => ({ session: 'Session', setup: 'Programme', analytics: 'Progress', backup: 'Backup' }[view.value]));
 
-        return { view, menuOpen, program, templates, appState, loading, navigate, onRefresh, onSessionDone, onSetupSaved, onGoSetup, viewLabel };
+        return { view, menuOpen, drawerW, drawerX, drawerAnim, shellStyle, scrimStyle, onShellSettled, openMenu, closeMenu, toggleMenu, program, templates, appState, loading, navigate, onRefresh, onSessionDone, onSetupSaved, onGoSetup, viewLabel };
       },
       template: `
   <div>
@@ -2296,33 +2376,8 @@
     </div>
 
     <template v-else>
-      <!-- ── Header ── -->
-      <!-- Menu on the left; views can fill the centre and right (session timers, End) -->
-      <header class="app-header">
-        <div class="header-left">
-          <button class="icon-btn header-menu" @click="menuOpen=true" aria-label="Menu">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
-              <line x1="3" y1="6"  x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
-            </svg>
-          </button>
-        </div>
-        <div class="header-center"><span class="app-logo">Gym<span>us</span></span></div>
-        <div id="header-right" class="header-right"></div>
-      </header>
-
-      <!-- ── Menu ── -->
-      <transition name="fade">
-        <div v-if="menuOpen" class="menu-backdrop" @click="menuOpen=false"></div>
-      </transition>
-      <transition name="menu">
-        <div v-if="menuOpen" class="menu-panel">
-          <div class="menu-header">
-            <button class="icon-btn header-menu" @click="menuOpen=false" aria-label="Close menu">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
-                <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
-              </svg>
-            </button>
-          </div>
+      <!-- ── Menu: under the shell; slide the shell right to see it ── -->
+      <div class="menu-panel" :inert="!menuOpen" :style="{ '--drawer-w': drawerW + 'px' }">
           <nav class="menu-items">
             <button :class="['menu-item', view==='session'   ? 'active':'']" @click="navigate('session')">
               <svg class="menu-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 5v14M17.5 5v14M3 8.5v7M21 8.5v7M6.5 12h11"/></svg> Session
@@ -2339,8 +2394,22 @@
             <button :class="['menu-foot-link', view==='backup' ? 'active' : '']" @click="navigate('backup')">Backup &amp; restore</button>
             <p class="menu-foot-note">All data stored on this device.<br>No account, no server, no nonsense.</p>
           </div>
+      </div>
+
+      <div class="shell" :class="{ pushed: drawerX > 0, settling: drawerAnim }" :style="shellStyle" @transitionend.self="onShellSettled">
+      <!-- ── Header ── -->
+      <!-- Menu on the left; views can fill the centre and right (session timers, End) -->
+      <header class="app-header">
+        <div class="header-left">
+          <button class="icon-btn header-menu" @click="toggleMenu" :aria-expanded="menuOpen" aria-label="Menu">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+              <line x1="3" y1="6"  x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
+            </svg>
+          </button>
         </div>
-      </transition>
+        <div class="header-center"><span class="app-logo">Gym<span>us</span></span></div>
+        <div id="header-right" class="header-right"></div>
+      </header>
 
       <!-- ── Views ── -->
       <div style="flex:1; display:flex; flex-direction:column; min-height:0;">
@@ -2373,6 +2442,8 @@
           </div>
         </transition>
       </div>
+      </div>
+      <div v-if="drawerX > 0 || drawerAnim" class="shell-scrim" :class="{ settling: drawerAnim }" :style="scrimStyle" @click="closeMenu"></div>
     </template>
   </div>
   `

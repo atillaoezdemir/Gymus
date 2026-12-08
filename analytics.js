@@ -651,7 +651,7 @@ export const AnalyticsView = {
 
     const recent = computed(() => ex.value ? [...ex.value.points].reverse().slice(0, 5) : []);
 
-    function openExercise(id) { selExId.value = id; window.scrollTo?.(0, 0); }
+    function openExercise(id) { selExId.value = id; document.querySelector('.an')?.scrollTo?.(0, 0); }
     function closeExercise() { selExId.value = null; }
 
     // ── History ──────────────────────────────────────────────────────────────
