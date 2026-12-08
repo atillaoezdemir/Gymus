@@ -308,14 +308,8 @@
       padding: 0 28px;
     }
 
-    .menu-foot-link { display: block; min-height: 44px; margin-bottom: var(--space-2); padding: 0; background: none; border: 0; font: inherit; font-size: var(--fs-small); font-weight: 600; color: var(--text-secondary); text-align: left; cursor: pointer; }
+    .menu-foot-link { display: block; min-height: 44px; padding: 0; background: none; border: 0; font: inherit; font-size: var(--fs-small); font-weight: 600; color: var(--text-secondary); text-align: left; cursor: pointer; }
     .menu-foot-link.active { color: var(--accent-dark); }
-
-    .menu-foot-note {
-      font-size: 12px;
-      line-height: 1.5;
-      color: var(--text-secondary);
-    }
 
     /* ── Main content area ── */
     .main-content {
@@ -2407,7 +2401,6 @@
           <div class="menu-foot">
             <!-- Rarely used, so a quiet link next to where the data lives, not a tab -->
             <button :class="['menu-foot-link', view==='backup' ? 'active' : '']" @click="navigate('backup')">Backup &amp; restore</button>
-            <p class="menu-foot-note">All data stored on this device.<br>No account, no server, no nonsense.</p>
           </div>
           <div class="menu-dim" :class="{ settling: drawerAnim }" :style="{ opacity: 1 - drawerX / drawerW }"></div>
       </div>
