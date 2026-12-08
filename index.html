@@ -996,6 +996,8 @@
     .checkin-body {
       display: grid;
       grid-template-rows: 1fr auto 1fr;
+      grid-template-columns: minmax(0, 1fr);   /* full width, whatever the content */
+      justify-content: stretch;
       justify-items: stretch;
       gap: var(--space-6);
     }
@@ -1032,25 +1034,37 @@
     }
 
     /* The scale's two ends, named under the ruler */
+    /* The two ends: the numbers sit in the same spot on every question, each
+       end's name on a single line under its number */
     .checkin-ends {
-      display: flex;
-      justify-content: space-between;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
       gap: var(--space-4);
       max-width: 300px;
       margin: var(--space-3) auto 0;
       font-size: var(--fs-small);
+      line-height: 1.3;
       color: var(--text-secondary);
     }
 
+    .checkin-ends span {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 2px;
+      white-space: nowrap;
+    }
+
+    .checkin-ends span:last-child {
+      align-items: flex-end;
+    }
+
     .checkin-ends b {
-      margin: 0 6px;
+      font-size: var(--fs-body);
       font-weight: 700;
       color: var(--text-primary);
       font-variant-numeric: tabular-nums;
     }
-
-    .checkin-ends span:first-child b { margin-left: 0; }
-    .checkin-ends span:last-child b { margin-right: 0; }
 
     /* Number over a ruler */
     .vw {
@@ -1108,6 +1122,14 @@
       outline: none;
       opacity: 0;
       pointer-events: none;
+    }
+
+    /* Neighbours stay faintly visible, so the strip reads as something to swipe */
+    .vw-value.peek,
+    .vw-ruler.peek {
+      max-width: 100%;
+      -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
+      mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
     }
 
     .vw-strip.typing .vw-value {

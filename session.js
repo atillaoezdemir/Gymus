@@ -128,10 +128,10 @@ export const CheckIn = {
           <h2>{{ cur.q }}</h2>
         </div>
         <div class="checkin-scale">
-          <ValueWheel :key="cur.key" v-model="val" :label="''" :step="1" :grain="1" :min="0" :max="10" :major="5" :px="120" :coast="3" :typeable="false" />
+          <ValueWheel :key="cur.key" v-model="val" :label="''" :step="1" :grain="1" :min="0" :max="10" :major="5" :px="120" :coast="3" :typeable="false" peek />
           <div class="checkin-ends" aria-hidden="true">
             <span><b>0</b>{{ cur.lo }}</span>
-            <span>{{ cur.hi }}<b>10</b></span>
+            <span><b>10</b>{{ cur.hi }}</span>
           </div>
         </div>
       </div>

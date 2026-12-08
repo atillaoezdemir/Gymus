@@ -624,7 +624,7 @@ If the user finish the session or if the user skips one after another, ask "Want
 
 
 
-Check-in cards (before and after). One question per screen, same layout as the set-entry screen: progress segments on top (tap a segment already seen to jump back to that question; no Back button), the question as the title, a horizontal 0–10 ValueWheel (step 1) and under it both ends named ("0 None … Worst 10"). The wheel stays at the same height on every question (centred in the space between the bars and the footer); a longer question grows upward from just above it. Footer: Skip (outlined, 1) / Next (filled, 2). Skipping twice in a row asks "Skip the remaining questions?" in a bottom sheet (all remaining = null).
+Check-in cards (before and after). One question per screen, same layout as the set-entry screen: progress segments on top (tap a segment already seen to jump back to that question; no Back button), the question as the title, a horizontal 0–10 ValueWheel (step 1) with the neighbouring numbers faintly visible on each side (each over its own tick, so the strip reads as swipeable), and under it both ends: "0" and "10" at fixed spots, each end's name on one line beneath its number. The wheel stays at the same height on every question (centred in the space between the bars and the footer); a longer question grows upward from just above it. Footer: Skip (outlined, 1) / Next (filled, 2). Skipping twice in a row asks "Skip the remaining questions?" in a bottom sheet (all remaining = null).
 
 \- Before: after "Let's do it", before the session clock starts: sleepTime, sleepQuality, recovery, jointPain, preWorkoutStress, motivation. Last button "Start session".
 

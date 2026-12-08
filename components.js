@@ -172,6 +172,7 @@ export const ValueWheel = {
     coast: { type: Number, default: 3 },     // most slots a flick can add
     tune: { type: String, default: '' },     // TEMP: shows sensitivity buttons, saved under this key
     typeable: { type: Boolean, default: true },   // tapping the number opens the keyboard
+    peek: { type: Boolean, default: false },      // neighbouring numbers stay faintly visible at rest
   },
   emits: ['update:modelValue'],
   setup(props, { emit }) {
@@ -188,7 +189,9 @@ export const ValueWheel = {
       else coastv.value = Math.max(0, Math.min(40, coastv.value + d));
       try { localStorage.setItem('vw-tune-' + props.tune, JSON.stringify({ px: pxv.value, coast: coastv.value })); } catch {}
     }
-    const SLIDE = 150;                       // px between numbers as they slide past
+    // px between numbers as they slide past; when peeking, one tick apart so
+    // each number sits over its own tick and moves with the finger
+    const slide = () => props.peek ? pxv.value : 150;
 
     const tidy = v => parseFloat(Math.min(props.max, Math.max(props.min, v)).toFixed(4));
     // Slot n counted from origin; an off-grid origin (7) sits between its grid neighbours
@@ -209,11 +212,14 @@ export const ValueWheel = {
     const value = computed(() => current());
     // The number itself slides with the ruler; at rest only the middle one shows
     const nums = computed(() => {
-      const mid = Math.round(pos.value), out = [];
-      for (let n = mid - 1; n <= mid + 1; n++) {
+      const mid = Math.round(pos.value), out = [], reach = props.peek ? 2 : 1;
+      for (let n = mid - reach; n <= mid + reach; n++) {
         if (n < lo() || n > hi()) continue;
         const d = n - pos.value, away = Math.min(1, Math.abs(d));
-        out.push({ n, v: at(n), style: { transform: `translate(-50%, -50%) translateX(${d * SLIDE}px) scale(${1 - 0.25 * away})`, opacity: 1 - away } });
+        // Peek: one step away is faint (0.28), two steps away gone
+        const opacity = props.peek ? Math.max(0, 1 - 0.72 * away - 0.28 * Math.max(0, Math.abs(d) - 1)) : 1 - away;
+        const scale = 1 - (props.peek ? 0.4 : 0.25) * away;
+        out.push({ n, v: at(n), style: { transform: `translate(-50%, -50%) translateX(${d * slide()}px) scale(${scale})`, opacity } });
       }
       return out;
     });
@@ -311,12 +317,12 @@ export const ValueWheel = {
     <div class="vw">
       <span class="label">{{ label }}</span>
       <div class="vw-strip" :class="{ typing: text !== null }" @pointerdown="press" @pointermove="move" @pointerup="up" @pointercancel="cancel" @click="tap">
-        <div class="vw-value">
+        <div class="vw-value" :class="{ peek }">
           <span v-for="it in nums" :key="it.n" class="vw-num" :style="it.style" aria-hidden="true">{{ it.v }}</span>
           <input v-if="typeable" ref="input" class="vw-input" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" :aria-label="label"
             :value="shown" @focus="onFocus" @input="onInput" @blur="onBlur" @keydown.enter="$event.target.blur()" />
         </div>
-        <div class="vw-ruler" aria-hidden="true">
+        <div class="vw-ruler" :class="{ peek }" aria-hidden="true">
           <i v-for="t in ticks" :key="t.n" :class="{ major: t.major }" :style="{ transform: 'translateX(' + t.x + 'px)' }"></i>
           <b class="vw-mark"></b>
         </div>
