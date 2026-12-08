@@ -66,7 +66,9 @@ apart; sections sit 24 to 32px apart.
   left (outlined), primary on the right (filled).
 - Width ratio: equal (1 : 1) when both actions are equally likely (Previous /
   Continue); 1 : 2 when the secondary is rare (Skip set / Ready).
-- Header actions are text buttons (`.header-end`), never filled chips.
+- Header actions are text buttons (`.header-end`) or bare icons, never filled
+  chips. Both sit in `--text-secondary`; a soft `--bg-card-alt` pill or circle
+  appears only while pressed.
 
 ## Touch
 

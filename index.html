@@ -303,13 +303,17 @@
       color: var(--accent-dark);
     }
 
-    /* Footer lines start on the icons' left edge (12px list + 16px item padding) */
+    /* Backup sits apart at the bottom, in the same column as the items */
     .menu-foot {
-      padding: 0 28px;
+      padding: 0 var(--space-3);
     }
 
-    .menu-foot-link { display: block; min-height: 44px; padding: 0; background: none; border: 0; font: inherit; font-size: var(--fs-small); font-weight: 600; color: var(--text-secondary); text-align: left; cursor: pointer; }
-    .menu-foot-link.active { color: var(--accent-dark); }
+    .menu-item--quiet {
+      width: 100%;
+      font-size: var(--fs-small);
+      color: var(--text-secondary);
+    }
+
 
     /* ── Main content area ── */
     .main-content {
@@ -585,7 +589,7 @@
     /* Exercise title: centred, wraps freely (never truncated); long names step
        down one size. In a break it is a button with a small chevron. */
     .ex-title {
-      padding: var(--space-5) var(--space-5) var(--space-3);
+      padding: var(--space-4) var(--space-5) var(--space-3);
       text-align: center;
     }
 
@@ -622,11 +626,20 @@
     }
 
     /* The running clock is the hero of the screen */
+    /* The clock takes whatever height is left and sits in the middle of it:
+       roomy on a tall phone, nothing pushed under the footer on a small one */
+    .session-body {
+      display: flex;
+      flex-direction: column;
+    }
+
     .hero-timer {
+      flex: 1 0 auto;
       display: flex;
       flex-direction: column;
       align-items: center;
-      padding: var(--space-2) 0 var(--space-5);
+      justify-content: center;
+      padding: var(--space-5) 0;
     }
 
     .hero-time {
@@ -650,7 +663,7 @@
        step widens into a dark pill holding one dot per set; finished steps
        close with a tick; a started-but-left step keeps an accent ring. */
     .stepper {
-      padding: 2px 28px 18px;
+      padding: 0 var(--space-6) var(--space-4);
     }
 
     .step-track {
@@ -763,14 +776,27 @@
 
     /* Header actions are quiet text buttons, never filled chips */
     .header-end {
-      padding: 12px 14px;
+      min-height: 44px;
+      padding: 0 var(--space-4);
+      border-radius: 999px;
       font-size: var(--fs-small);
       font-weight: 600;
       color: var(--text-secondary);
+      transition: background 150ms, color 150ms;
       -webkit-tap-highlight-color: transparent;
     }
 
+    /* Header buttons stay plain; a soft pill/circle shows only while pressed */
     .header-end:active {
+      background: var(--bg-card-alt);
+      color: var(--text-primary);
+    }
+
+    .app-header .header-menu {
+      color: var(--text-secondary);
+    }
+
+    .app-header .header-menu:active {
       color: var(--text-primary);
     }
 
@@ -803,8 +829,8 @@
     .prev-data-card {
       background: var(--bg-card-alt);
       border-radius: var(--radius-sm);
-      padding: 14px 16px;
-      margin: 0 16px 12px;
+      padding: var(--space-3) var(--space-4);
+      margin: 0 var(--space-4) var(--space-3);
     }
 
     .prev-data-label {
@@ -813,12 +839,12 @@
       letter-spacing: 1.2px;
       text-transform: uppercase;
       color: var(--text-secondary);
-      margin-bottom: 6px;
+      margin-bottom: var(--space-1);
     }
 
     .prev-set-row {
       display: flex;
-      gap: 10px;
+      gap: var(--space-2);
       align-items: baseline;
       flex-wrap: wrap;
     }
@@ -835,17 +861,17 @@
 
     /* ── Completed sets ── */
     .completed-sets {
-      padding: 0 16px;
+      padding: 0 var(--space-4);
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: var(--space-2);
     }
 
     .completed-set-row {
       display: flex;
       align-items: center;
-      gap: 10px;
-      padding: 10px 14px;
+      gap: var(--space-2);
+      padding: var(--space-3) var(--space-4);
       background: var(--bg-card);
       border-radius: var(--radius-sm);
       border: 1px solid var(--border);
@@ -881,8 +907,8 @@
       background: #FFFEF2;
       border: 1.5px solid #E5DDB0;
       border-radius: var(--radius-sm);
-      padding: 12px 14px;
-      margin: 0 16px 12px;
+      padding: var(--space-3) var(--space-4);
+      margin: 0 var(--space-4) var(--space-3);
     }
 
     .note-area textarea {
@@ -2404,8 +2430,10 @@
             </button>
           </nav>
           <div class="menu-foot">
-            <!-- Rarely used, so a quiet link next to where the data lives, not a tab -->
-            <button :class="['menu-foot-link', view==='backup' ? 'active' : '']" @click="navigate('backup')">Backup &amp; restore</button>
+            <!-- Rarely used: same row as the items above, but smaller and grey -->
+            <button :class="['menu-item', 'menu-item--quiet', view==='backup' ? 'active':'']" @click="navigate('backup')">
+              <svg class="menu-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="4.5" rx="1.5"/><path d="M5 9v9.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V9M10 13h4"/></svg> Backup &amp; restore
+            </button>
           </div>
           <div class="menu-dim" :class="{ settling: drawerAnim }" :style="{ opacity: 1 - drawerX / drawerW }"></div>
       </div>

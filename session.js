@@ -830,7 +830,7 @@ export const ActiveSessionView = {
       </Teleport>
 
       <!-- Scrollable area -->
-      <div class="scrollable" style="flex:1;">
+      <div class="scrollable session-body" style="flex:1;">
 
         <!-- Exercise name: wraps freely; in a break, tap it to switch exercise -->
         <div class="picker-anchor" ref="pickerAnchor">
