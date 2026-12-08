@@ -215,15 +215,19 @@
       box-shadow: var(--shadow-lg);
     }
 
-    /* Only the close button: the logo is already in the header behind */
+    /* A copy of the app header's left end: same height, same line under it,
+       and the close button exactly where the menu button was */
     .menu-header {
       display: flex;
-      justify-content: flex-end;
-      padding: max(var(--space-3), env(safe-area-inset-top)) var(--space-3) 0;
+      align-items: center;
+      box-sizing: content-box;
+      min-height: 60px;
+      padding: env(safe-area-inset-top) 8px 0 calc(8px + env(safe-area-inset-left));
+      border-bottom: 1px solid var(--border);
     }
 
     .menu-items {
-      padding: var(--space-2) var(--space-3);
+      padding: var(--space-4) var(--space-3);
       display: flex;
       flex-direction: column;
       gap: 4px;
@@ -2313,8 +2317,8 @@
       <transition name="menu">
         <div v-if="menuOpen" class="menu-panel">
           <div class="menu-header">
-            <button class="icon-btn" @click="menuOpen=false" aria-label="Close menu">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+            <button class="icon-btn header-menu" @click="menuOpen=false" aria-label="Close menu">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
                 <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
               </svg>
             </button>
