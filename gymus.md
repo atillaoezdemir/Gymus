@@ -536,11 +536,9 @@ Details:
 
 \- Exercise/Break timer: resets when the current exercise/break starts (first set added).
 
-\- Previous session data: most prominent. Shows set number,  reps x weight and RPE for each prior set. For warmup/cooldown shows only duration and note. If no prior data (cycle 1), show “No previous data”.
+\- Set table: one row per planned set (plus any extra set), present from the first set, so the screen keeps its shape and nothing moves from set to set. Columns: set number · Last time (reps × weight, RPE; "–" if none) · Today (filled in as each set is saved, "Skipped" for skipped sets). The upcoming set's row is highlighted. The clock above it has a fixed place.
 
 \- Sticky note area: If clicked, the note in this exerciseLogs will be changed. If not clicked, the note from the previous log data for this exercise will be written by default. Same note is shown/edited across all sets of the same exercise within the same session.
-
-\- Completed sets: compact inline list building up as sets are added.
 
 \
 

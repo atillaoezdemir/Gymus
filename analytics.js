@@ -350,7 +350,9 @@ const vSwipe = {
 // ── View ──────────────────────────────────────────────────────────────────────
 export const AnalyticsView = {
   directives: { swipe: vSwipe },
-  setup() {
+  // Programme sessions, in order: the exercise list is grouped by them
+  props: { templates: { type: Array, default: () => [] } },
+  setup(props) {
     const loading = ref(true);
     const sessions = ref([]);        // summaries, oldest → newest
     // Always opens on Overview; History is reached from the tab or a calendar day
@@ -624,6 +626,25 @@ export const AnalyticsView = {
       }).sort((a, b) => b.lastDate - a.lastDate);
     });
 
+    // Grouped the way the user meets them in the gym: one group per programme
+    // session, rows in session order; exercises no longer in the programme last
+    const exerciseGroups = computed(() => {
+      const byId = new Map(exercises.value.map(e => [e.id, e]));
+      const placed = new Set();
+      const groups = [];
+      for (const t of props.templates || []) {
+        const rows = [];
+        for (const te of t.exercises || []) {
+          const e = byId.get(te.id);
+          if (e && !placed.has(e.id)) { rows.push(e); placed.add(e.id); }
+        }
+        if (rows.length) groups.push({ key: t.id, name: t.name || 'Session', rows });
+      }
+      const rest = exercises.value.filter(e => !placed.has(e.id));
+      if (rest.length) groups.push({ key: 'other', name: groups.length ? 'Not in programme' : 'Exercises', rows: rest });
+      return groups;
+    });
+
     const ex = computed(() => exercises.value.find(e => e.id === selExId.value) || null);
     const exSets = computed(() => ex.value ? sum(ex.value.points.map(p => p.sets.length)) : 0);
 
@@ -724,7 +745,7 @@ export const AnalyticsView = {
       loading, sessions, trained, section, SECTIONS,
       cycle, cycleSel, slideDir, swipeCycle, month, monthSel, monthDir, pickMonth, feel,
       calPages, calDrag, calAnim, calPager, calDown, calMove, calUp, calClickGuard, openDay,
-      exercises, ex, exSets, records, recent, openExercise, closeExercise,
+      exercises, exerciseGroups, ex, exSets, records, recent, openExercise, closeExercise,
       historyCycles, expanded, toggle,
       fmtNum, fmtSigned, fmtDate, fmtDay, fmtLoad, plural, SPARK_W, SPARK_H, ICON_CHEVRON, ICON_BACK,
     };
@@ -812,28 +833,29 @@ export const AnalyticsView = {
         <div v-else-if="section==='exercises'">
           <p v-if="!exercises.length" class="an-empty">No exercises with logged sets yet.</p>
 
-          <!-- List -->
-          <section v-else-if="!ex" class="card an-card an-card--list">
-            <div class="an-card-head">
-              <span class="label">Exercise</span>
-              <span class="an-head-note">Est. 1RM · last month</span>
-            </div>
-            <button v-for="e in exercises" :key="e.id" type="button" class="an-row an-row--tap an-row--ex" @click="openExercise(e.id)">
-              <div class="an-row-main">
-                <p class="an-row-title">{{ e.name }}</p>
-                <p class="an-sub an-sub--one">{{ fmtDate(e.lastDate) }} · {{ plural(e.points.length, 'session') }}</p>
+          <!-- List: one card per programme session -->
+          <div v-else-if="!ex" class="an-stack">
+            <section v-for="(g, gi) in exerciseGroups" :key="g.key" class="card an-card an-card--list">
+              <div class="an-card-head">
+                <span class="label">{{ g.name }}</span>
+                <span v-if="gi === 0" class="an-head-note">Est. 1RM · last month</span>
               </div>
-              <svg v-if="e.spark" class="an-spark" :width="e.spark.w" :height="SPARK_H" :viewBox="'0 0 ' + e.spark.w + ' ' + SPARK_H" aria-hidden="true">
-                <polyline :points="e.spark.line" />
-                <circle :cx="e.spark.end[0]" :cy="e.spark.end[1]" r="2.5" />
-              </svg>
-              <div class="an-row-end">
-                <p class="an-row-value">{{ e.value == null ? '–' : fmtNum(e.value, e.bodyweight ? 0 : 1) }}<span v-if="e.bodyweight" class="an-unit">reps</span></p>
-                <p :class="['an-delta', e.delta > 0 ? 'up' : '']">{{ e.delta != null && Math.abs(e.delta) >= 0.05 ? fmtSigned(e.delta, e.bodyweight ? 0 : 1) : e.delta != null ? 'no change' : '' }}</p>
-              </div>
-              <span class="an-chev" v-html="ICON_CHEVRON"></span>
-            </button>
-          </section>
+              <button v-for="e in g.rows" :key="e.id" type="button" class="an-row an-row--tap an-row--ex" @click="openExercise(e.id)">
+                <div class="an-row-main">
+                  <p class="an-row-title">{{ e.name }}</p>
+                </div>
+                <svg v-if="e.spark" class="an-spark" :width="e.spark.w" :height="SPARK_H" :viewBox="'0 0 ' + e.spark.w + ' ' + SPARK_H" aria-hidden="true">
+                  <polyline :points="e.spark.line" />
+                  <circle :cx="e.spark.end[0]" :cy="e.spark.end[1]" r="2.5" />
+                </svg>
+                <div class="an-row-end">
+                  <p class="an-row-value">{{ e.value == null ? '–' : fmtNum(e.value, e.bodyweight ? 0 : 1) }}<span v-if="e.bodyweight" class="an-unit">reps</span></p>
+                  <p :class="['an-delta', e.delta > 0 ? 'up' : '']">{{ e.delta != null && Math.abs(e.delta) >= 0.05 ? fmtSigned(e.delta, e.bodyweight ? 0 : 1) : e.delta != null ? 'no change' : '' }}</p>
+                </div>
+                <span class="an-chev" v-html="ICON_CHEVRON"></span>
+              </button>
+            </section>
+          </div>
 
           <!-- One exercise -->
           <div v-else class="an-stack">

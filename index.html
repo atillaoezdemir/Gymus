@@ -625,21 +625,20 @@
       vertical-align: 1px;
     }
 
-    /* The running clock is the hero of the screen */
-    /* The clock takes whatever height is left and sits in the middle of it:
-       roomy on a tall phone, nothing pushed under the footer on a small one */
+    /* The running clock is the hero of the screen. It keeps a fixed place:
+       everything above and below it has a constant height through the
+       exercise, so nothing on the screen moves from set to set. */
     .session-body {
       display: flex;
       flex-direction: column;
     }
 
     .hero-timer {
-      flex: 1 0 auto;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      padding: var(--space-5) 0;
+      padding: var(--space-6) 0;
     }
 
     .hero-time {
@@ -825,80 +824,99 @@
       line-height: 1.2;
     }
 
-    /* ── Previous data card ── */
-    .prev-data-card {
-      background: var(--bg-card-alt);
-      border-radius: var(--radius-sm);
-      padding: var(--space-3) var(--space-4);
+    /* ── Set table: last time beside today, one row per set ──
+       All planned rows exist from the start, so the screen keeps its shape
+       from the first set to the last. */
+    .set-table {
       margin: 0 var(--space-4) var(--space-3);
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: var(--space-1);
     }
 
-    .prev-data-label {
+    .set-table-head,
+    .set-table-row {
+      display: grid;
+      grid-template-columns: 28px minmax(0, 1fr) minmax(0, 1fr);
+      gap: var(--space-3);
+      align-items: center;
+      padding: 0 var(--space-3);
+    }
+
+    .set-table-head {
+      min-height: 32px;
       font-size: var(--fs-label);
       font-weight: 700;
       letter-spacing: 1.2px;
       text-transform: uppercase;
       color: var(--text-secondary);
-      margin-bottom: var(--space-1);
     }
 
-    .prev-set-row {
-      display: flex;
-      gap: var(--space-2);
-      align-items: baseline;
-      flex-wrap: wrap;
-    }
-
-    .prev-set-main {
-      font-size: var(--fs-value);
-      font-weight: 700;
-    }
-
-    .prev-set-rpe {
+    .set-table-row {
+      min-height: 44px;
+      border-radius: var(--radius-xs);
       font-size: 15px;
-      color: var(--text-secondary);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-primary);
     }
 
-    /* ── Completed sets ── */
-    .completed-sets {
-      padding: 0 var(--space-4);
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-2);
+    .set-table-row.current {
+      background: color-mix(in srgb, var(--accent) 12%, var(--bg-card));
     }
 
-    .completed-set-row {
-      display: flex;
-      align-items: center;
-      gap: var(--space-2);
-      padding: var(--space-3) var(--space-4);
-      background: var(--bg-card);
-      border-radius: var(--radius-sm);
-      border: 1px solid var(--border);
-    }
-
-    .completed-set-num {
+    .set-table-num {
       width: 24px;
       height: 24px;
       border-radius: 50%;
-      background: var(--accent);
-      color: white;
       display: flex;
       align-items: center;
       justify-content: center;
       font-size: 12px;
       font-weight: 700;
-      flex-shrink: 0;
+      color: var(--text-secondary);
+      box-shadow: inset 0 0 0 1.5px var(--border-strong);
     }
 
-    .completed-set-num.skipped {
+    .set-table-row.current .set-table-num {
+      color: var(--accent-dark);
+      box-shadow: inset 0 0 0 1.5px var(--accent);
+    }
+
+    .set-table-row.done .set-table-num {
+      background: var(--accent);
+      color: white;
+      box-shadow: none;
+    }
+
+    .set-table-row.skipped .set-table-num {
       background: var(--border-strong);
       color: var(--text-muted);
+      box-shadow: none;
     }
 
-    .completed-set-data {
-      flex: 1;
-      font-size: 15px;
+    .set-table-cell {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .set-table-cell small {
+      margin-left: var(--space-2);
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-secondary);
+    }
+
+    /* Last time is the reference, today is the result */
+    .set-table-cell:not(.set-table-today) {
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+
+    .set-table-none {
+      color: var(--text-muted);
       font-weight: 500;
     }
 
@@ -1542,7 +1560,7 @@
     .an-row-date { font-weight: 500; color: var(--text-secondary); margin-left: 4px; }
     .an-sub { font-size: 13px; color: var(--text-secondary); margin-top: 2px; font-variant-numeric: tabular-nums; }
     .an-sub--one { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .an-row--ex { gap: 10px; }
+    .an-row--ex { gap: 10px; min-height: 56px; }
     .an-row--ex .an-row-value { min-width: 0; }
     .an-row-end { text-align: right; min-width: 56px; }
     .an-row-value { font-size: 18px; font-weight: 700; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; min-width: 64px; }
@@ -2478,6 +2496,7 @@
           <AnalyticsView
             v-else-if="view==='analytics'"
             key="analytics"
+            :templates="templates"
           />
           <div v-else-if="view==='backup'" key="backup" class="main-content">
             <ImportExportView :active-template-id="appState?.activeSessionLog?.templateId ?? null" />

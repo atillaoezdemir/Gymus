@@ -101,3 +101,6 @@ overhangs padding rather than shrinking the hit area).
   improvements are coloured (`--accent-dark`); a drop stays muted.
 - Lists of things with a trend use one row each: name and a quiet subline on the
   left, a small sparkline, the current value on the right.
+
+### Stable screens
+A screen that repeats (each set, each question) keeps its shape: reserve the space for content that will appear later instead of letting it push things around. Lists the user scans are grouped the way they meet the items in real life (exercises by programme session, in session order).

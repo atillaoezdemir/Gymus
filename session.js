@@ -331,6 +331,17 @@ export const ActiveSessionView = {
       return Math.max(curSetNum.value + 1, curEx.value.defaultSets || 3);
     });
 
+    // Set table rows: every planned set (plus any extra), last time beside today
+    const setRows = computed(() => {
+      if (!curEx.value) return [];
+      return Array.from({ length: totalSets.value }, (_, n) => ({
+        n: n + 1,
+        last: getPrevSetForExercise(curEx.value.id, n),
+        today: curSets.value[n] || null,
+        current: n === curSetNum.value,
+      }));
+    });
+
     // ── Timer helpers ──────────────────────────────────────────────────────────
     function tickSession() { sessionSecs.value = Math.floor((Date.now() - sessionStart - pausedMs) / 1000); }
     function tickPhase() { phaseSecs.value = Math.floor((Date.now() - phaseStart) / 1000); }
@@ -779,7 +790,7 @@ export const ActiveSessionView = {
       onReady, onDone, onSkipSet, cancelExtraSet, extraSet, saveSet, backToSet, fmtLoad,
       pickerAnchor, pickerTop, picking, togglePicker, closePicker,
       goToExercise, askEndSession, startEval, saveAndFinish,
-      getPrevSetForExercise, getPrevExLog,
+      getPrevSetForExercise, getPrevExLog, setRows,
     };
   },
   template: `
@@ -811,6 +822,7 @@ export const ActiveSessionView = {
         <ValueWheel v-model="drumMass" :label="drumMass ? 'Weight · kg' : 'Bodyweight'" :step="1.25" :grain="0.05" :max="500" :major="5" :coast="16" tune="weight" />
         <ValueWheel v-model="drumRpe" label="RPE" :step="0.5" :grain="0.5" :max="10" :major="1" :px="34" tune="rpe" />
         <p v-if="prevSetData" class="entry-last">Last time <b>{{ fmtLoad(prevSetData.reps, prevSetData.weight) }}</b> RPE {{ prevSetData.rpe }}</p>
+        <p v-else class="entry-last">No previous data</p>
       </div>
 
       <div class="footer-bar-spacer" v-footer-space></div>
@@ -878,32 +890,32 @@ export const ActiveSessionView = {
           <span class="hero-sub">Session {{ fmtSecs(sessionSecs) }}</span>
         </div>
 
-        <!-- Previous session set data -->
-        <div class="prev-data-card">
-          <p class="prev-data-label">LAST TIME</p>
-          <div v-if="getPrevSetForExercise(curEx.id, curSetNum)" class="prev-set-row">
-            <span class="prev-set-main">{{ fmtLoad(getPrevSetForExercise(curEx.id, curSetNum).reps, getPrevSetForExercise(curEx.id, curSetNum).weight) }}</span>
-            <span class="prev-set-rpe">RPE {{ getPrevSetForExercise(curEx.id, curSetNum).rpe }}</span>
+        <!-- This exercise's sets, last time beside today. One row per planned
+             set from the start, so nothing on the screen moves as sets get done -->
+        <div class="set-table" role="table" aria-label="Sets">
+          <div class="set-table-head" role="row">
+            <span role="columnheader"></span>
+            <span role="columnheader">Last time</span>
+            <span role="columnheader">Today</span>
           </div>
-          <p v-else class="text-sm text-muted">No previous data</p>
+          <div v-for="r in setRows" :key="r.n" role="row"
+            :class="['set-table-row', r.current && 'current', r.today && (r.today.skipped ? 'skipped' : 'done')]">
+            <span class="set-table-num">{{ r.n }}</span>
+            <span class="set-table-cell">
+              <template v-if="r.last">{{ fmtLoad(r.last.reps, r.last.weight) }}<small>RPE {{ r.last.rpe }}</small></template>
+              <span v-else class="set-table-none">–</span>
+            </span>
+            <span class="set-table-cell set-table-today">
+              <span v-if="r.today && r.today.skipped" class="set-table-none">Skipped</span>
+              <template v-else-if="r.today">{{ fmtLoad(r.today.reps, r.today.weight) }}<small>RPE {{ r.today.rpe }}</small></template>
+            </span>
+          </div>
         </div>
 
         <!-- Sticky note area -->
         <div class="note-area">
           <p class="label mb-1">Note</p>
-          <textarea style="width:100%; background:transparent; border:none; outline:none; resize:none; font-size:14px; color:var(--text-primary); min-height:52px; font-family:inherit; line-height:1.5;" :value="notes[curEx?.id]||''" @input="notes[curEx.id]=$event.target.value" placeholder="Add a note for this exercise…"></textarea>
-        </div>
-
-        <!-- Completed sets -->
-        <div class="completed-sets mt-2" v-if="curSets.length">
-          <p class="label mb-2" style="padding:0 2px;">Completed sets</p>
-          <div v-for="s in curSets" :key="s.setNumber" class="completed-set-row">
-            <div :class="['completed-set-num', s.skipped?'skipped':'']">{{ s.setNumber }}</div>
-            <div class="completed-set-data">
-              <span v-if="s.skipped" class="text-muted">Skipped</span>
-              <span v-else>{{ fmtLoad(s.reps, s.weight) }} <span class="text-secondary">@ RPE {{ s.rpe }}</span></span>
-            </div>
-          </div>
+          <textarea :value="notes[curEx?.id]||''" @input="notes[curEx.id]=$event.target.value" placeholder="Add a note for this exercise…"></textarea>
         </div>
 
         <!-- MAIN exercise controls, pinned to the bottom like the setup footer -->
