@@ -341,6 +341,19 @@ export const ActiveSessionView = {
         current: n === curSetNum.value,
       }));
     });
+    // The table shows three rows and scrolls inside itself; keep the set
+    // that's up next (or the last one) in view
+    const setRowsEl = ref(null);
+    function revealSetRow() {
+      nextTick(() => {
+        const box = setRowsEl.value;
+        if (!box) return;
+        const row = box.children[Math.min(curSetNum.value, box.children.length - 1)];
+        if (!row) return;
+        box.scrollTop = Math.max(0, row.offsetTop + row.offsetHeight - box.clientHeight);
+      });
+    }
+    watch(() => [curEx.value?.id, curSetNum.value, phase.value], revealSetRow);
 
     // ── Timer helpers ──────────────────────────────────────────────────────────
     function tickSession() { sessionSecs.value = Math.floor((Date.now() - sessionStart - pausedMs) / 1000); }
@@ -790,7 +803,7 @@ export const ActiveSessionView = {
       onReady, onDone, onSkipSet, cancelExtraSet, extraSet, saveSet, backToSet, fmtLoad,
       pickerAnchor, pickerTop, picking, togglePicker, closePicker,
       goToExercise, askEndSession, startEval, saveAndFinish,
-      getPrevSetForExercise, getPrevExLog, setRows,
+      getPrevSetForExercise, getPrevExLog, setRows, setRowsEl,
     };
   },
   template: `
@@ -898,6 +911,7 @@ export const ActiveSessionView = {
             <span role="columnheader">Last time</span>
             <span role="columnheader">Today</span>
           </div>
+          <div class="set-table-rows" ref="setRowsEl">
           <div v-for="r in setRows" :key="r.n" role="row"
             :class="['set-table-row', r.current && 'current', r.today && (r.today.skipped ? 'skipped' : 'done')]">
             <span class="set-table-num">{{ r.n }}</span>
@@ -909,6 +923,7 @@ export const ActiveSessionView = {
               <span v-if="r.today && r.today.skipped" class="set-table-none">Skipped</span>
               <template v-else-if="r.today">{{ fmtLoad(r.today.reps, r.today.weight) }}<small>RPE {{ r.today.rpe }}</small></template>
             </span>
+          </div>
           </div>
         </div>
 

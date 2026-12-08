@@ -92,8 +92,10 @@ overhangs padding rather than shrinking the hit area).
 
 ## Data and charts
 
-- Training is counted in **working sets**; strength in **estimated 1RM** per
-  exercise (best set for bodyweight moves). Tonnage (sets × reps × kg) is not
+- Training is counted in **working sets**; strength in the **top weight**
+  lifted per exercise (best set for bodyweight moves). Estimated 1RM is a
+  quiet grey reference line on the exercise chart, never the headline. Lines
+  are solid while training and dashed across breaks, all of them alike. Tonnage (sets × reps × kg) is not
   shown: summed across different lifts it tracks which day it was, not progress.
 - One accent colour for every chart. The current or latest item is drawn in
   `--accent-dark`; everything else in `--accent`.

@@ -536,7 +536,7 @@ Details:
 
 \- Exercise/Break timer: resets when the current exercise/break starts (first set added).
 
-\- Set table: one row per planned set (plus any extra set), present from the first set, so the screen keeps its shape and nothing moves from set to set. Columns: set number · Last time (reps × weight, RPE; "–" if none) · Today (filled in as each set is saved, "Skipped" for skipped sets). The upcoming set's row is highlighted. The clock above it has a fixed place.
+\- Set table: one row per planned set (plus any extra set), present from the first set, so the screen keeps its shape and nothing moves from set to set. Columns: set number · Last time (reps × weight, RPE; "–" if none) · Today (filled in as each set is saved, "Skipped" for skipped sets). The upcoming set's row is highlighted. The table is always three rows tall; with more sets it scrolls inside itself, keeping the upcoming set in view. The clock above it has a fixed place.
 
 \- Sticky note area: If clicked, the note in this exerciseLogs will be changed. If not clicked, the note from the previous log data for this exercise will be written by default. Same note is shown/edited across all sets of the same exercise within the same session.
 

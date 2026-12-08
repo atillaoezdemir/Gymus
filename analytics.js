@@ -199,15 +199,18 @@ function comboConfig({ points, bodyweight }) {
   });
   const sets = points.map(p => p.sets.length);
   const datasets = [
+    // The weight you lifted: the one line with points, solid while training
     line(main, {
       segment: { borderDash: c => longGap(c) ? [5, 5] : undefined, borderColor: c => longGap(c) ? ACCENT + '80' : undefined },
       borderColor: ACCENT, backgroundColor: ACCENT, borderWidth: 2.5,
       pointRadius: 3.5, pointHoverRadius: 6, pointBackgroundColor: ACCENT, pointBorderColor: '#fff', pointBorderWidth: 1.5,
     }),
   ];
+  // Est. 1RM: a thin grey reference without points, same break rule
   if (!bodyweight) datasets.push(line(WEIGHTED_METRICS[1], {
-    borderColor: TOP_LINE, backgroundColor: TOP_LINE, borderWidth: 2,
-    pointRadius: 3, pointHoverRadius: 5, pointBackgroundColor: TOP_LINE, pointBorderColor: '#fff', pointBorderWidth: 1.5,
+    segment: { borderDash: c => longGap(c) ? [5, 5] : undefined, borderColor: c => longGap(c) ? TOP_LINE + '80' : undefined },
+    borderColor: TOP_LINE, backgroundColor: TOP_LINE, borderWidth: 1.5,
+    pointRadius: 0, pointHoverRadius: 4, pointBackgroundColor: TOP_LINE, pointBorderColor: '#fff', pointBorderWidth: 1.5,
   }));
   datasets.push({
     type: 'bar', label: 'Sets', yAxisID: 'sets', order: 2,
@@ -299,10 +302,11 @@ function barConfig(cycles, sel, onPick) {
 }
 
 // ── Exercise metrics ──────────────────────────────────────────────────────────
-// Weighted lifts are tracked by estimated 1RM; bodyweight ones by their best set
+// Weighted lifts are tracked by the heaviest weight lifted (est. 1RM rides along
+// as a quieter reference); bodyweight ones by their best set
 const WEIGHTED_METRICS = [
-  { key: 'e1rm', label: 'Est. 1RM', decimals: 1, value: p => bestOf(p.sets, e1rm) },
   { key: 'top', label: 'Top weight', decimals: 1, value: p => bestOf(p.sets, s => s.weight || null) },
+  { key: 'e1rm', label: 'Est. 1RM', decimals: 1, value: p => bestOf(p.sets, e1rm) },
   { key: 'rpe', label: 'Avg RPE', decimals: 1, value: p => mean(p.sets.map(s => s.rpe)) },
 ];
 const BODYWEIGHT_METRICS = [
@@ -620,7 +624,7 @@ export const AnalyticsView = {
           spark: spark(series.slice(-12).map(x => x.v), SPARK_W_SM),
           lastDate: last.date,
           lastValue: metric.value(last),
-          lastTop: bestOf(last.sets, s => s.weight || null),
+          lastE1rm: bestOf(last.sets, e1rm),
           lastSets: last.sets.length,
         };
       }).sort((a, b) => b.lastDate - a.lastDate);
@@ -738,8 +742,17 @@ export const AnalyticsView = {
       }
       c.update('none');
     });
-    onMounted(load);
-    onUnmounted(destroyCharts);
+    // A tapped chart keeps its tooltip until you tap somewhere else
+    function dismissTips(e) {
+      for (const c of Object.values(charts)) {
+        if (e.target === c.canvas || !c.tooltip?.getActiveElements?.().length) continue;
+        c.setActiveElements([]);
+        c.tooltip.setActiveElements([], { x: 0, y: 0 });
+        c.update('none');
+      }
+    }
+    onMounted(() => { load(); document.addEventListener('pointerdown', dismissTips, true); });
+    onUnmounted(() => { destroyCharts(); document.removeEventListener('pointerdown', dismissTips, true); });
 
     return {
       loading, sessions, trained, section, SECTIONS,
@@ -838,7 +851,7 @@ export const AnalyticsView = {
             <section v-for="(g, gi) in exerciseGroups" :key="g.key" class="card an-card an-card--list">
               <div class="an-card-head">
                 <span class="label">{{ g.name }}</span>
-                <span v-if="gi === 0" class="an-head-note">Est. 1RM · last month</span>
+                <span v-if="gi === 0" class="an-head-note">Last top weight</span>
               </div>
               <button v-for="e in g.rows" :key="e.id" type="button" class="an-row an-row--tap an-row--ex" @click="openExercise(e.id)">
                 <div class="an-row-main">
@@ -848,10 +861,7 @@ export const AnalyticsView = {
                   <polyline :points="e.spark.line" />
                   <circle :cx="e.spark.end[0]" :cy="e.spark.end[1]" r="2.5" />
                 </svg>
-                <div class="an-row-end">
-                  <p class="an-row-value">{{ e.value == null ? '–' : fmtNum(e.value, e.bodyweight ? 0 : 1) }}<span v-if="e.bodyweight" class="an-unit">reps</span></p>
-                  <p :class="['an-delta', e.delta > 0 ? 'up' : '']">{{ e.delta != null && Math.abs(e.delta) >= 0.05 ? fmtSigned(e.delta, e.bodyweight ? 0 : 1) : e.delta != null ? 'no change' : '' }}</p>
-                </div>
+                <p class="an-row-value">{{ e.lastValue == null ? '–' : fmtNum(e.lastValue, e.bodyweight || Number.isInteger(e.lastValue) ? 0 : 1) }}</p>
                 <span class="an-chev" v-html="ICON_CHEVRON"></span>
               </button>
             </section>
@@ -867,11 +877,11 @@ export const AnalyticsView = {
               <div class="an-stats">
                 <div>
                   <span class="label"><i class="an-key-line"></i>{{ ex.metric.label }}</span>
-                  <p class="an-stat">{{ ex.lastValue == null ? '–' : fmtNum(ex.lastValue, ex.bodyweight ? 0 : 1) }}<span v-if="ex.bodyweight" class="an-unit">reps</span></p>
+                  <p class="an-stat">{{ ex.lastValue == null ? '–' : fmtNum(ex.lastValue, ex.bodyweight || Number.isInteger(ex.lastValue) ? 0 : 1) }}<span v-if="ex.bodyweight" class="an-unit">reps</span></p>
                 </div>
                 <div v-if="!ex.bodyweight">
-                  <span class="label"><i class="an-key-line an-key-line--top"></i>Top weight</span>
-                  <p class="an-stat">{{ ex.lastTop == null ? '–' : fmtNum(ex.lastTop, Number.isInteger(ex.lastTop) ? 0 : 1) }}</p>
+                  <span class="label"><i class="an-key-line an-key-line--top"></i>Est. 1RM</span>
+                  <p class="an-stat">{{ ex.lastE1rm == null ? '–' : fmtNum(ex.lastE1rm, 1) }}</p>
                 </div>
                 <div>
                   <span class="label"><i class="an-key-bar"></i>Sets</span>
