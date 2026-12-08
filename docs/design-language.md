@@ -77,8 +77,10 @@ overhangs padding rather than shrinking the hit area).
 
 - The menu lies **under** the page: the page slides right to uncover it
   (menu button or a swipe right), stays visible and dimmed beside it, and
-  closes with a tap on it, a swipe left or the menu button. No close button
-  and no logo inside the menu; the logo rides along in the header.
+  closes with a tap on it, a swipe left or the menu button. No close button.
+  The logo lives only in the menu (the app header has none and no bottom
+  line). Dimming is mirrored: the menu starts dark and clears as it opens
+  while the page darkens in step.
 
 - A list opened from a control unfolds **from that control** (the exercise
   picker drops down under the title and closes by tapping outside, tapping the

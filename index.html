@@ -127,21 +127,17 @@
     }
 
     .shell.settling,
-    .shell-scrim.settling {
+    .shell-scrim.settling,
+    .menu-dim.settling {
       transition: transform 280ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 280ms;
     }
 
     /* Dims the pushed content; tap or swipe it to close the menu */
     .shell-scrim {
-      position: fixed;
-      top: 0;
-      bottom: 0;
-      left: 0;
-      right: 0;
-      max-width: 480px;
-      margin: 0 auto;
+      position: absolute;   /* over #app, so exactly the shell's column */
+      inset: 0;
       z-index: 2;
-      background: rgba(44, 42, 39, 0.16);
+      background: rgba(44, 42, 39, 0.28);
       touch-action: none;
     }
 
@@ -178,7 +174,6 @@
       position: sticky;
       top: 0;
       z-index: 100;
-      border-bottom: 1px solid var(--border);
     }
 
     .app-logo {
@@ -244,10 +239,29 @@
       z-index: 0;
       display: flex;
       flex-direction: column;
-      padding: calc(env(safe-area-inset-top) + var(--space-5)) 0 max(var(--space-6), env(safe-area-inset-bottom));
+      padding: env(safe-area-inset-top) 0 max(var(--space-6), env(safe-area-inset-bottom));
       padding-left: env(safe-area-inset-left);
       background: var(--bg-card);
       touch-action: pan-y;
+    }
+
+    /* The logo lives here now, in a row as tall as the header beside it */
+    .menu-logo {
+      display: flex;
+      align-items: center;
+      min-height: 60px;
+      padding: 0 28px;
+      margin-bottom: var(--space-2);
+    }
+
+    /* Dark while covered, clearing as the page slides off it (the page darkens
+       in step) */
+    .menu-dim {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      background: rgba(44, 42, 39, 0.28);
+      pointer-events: none;
     }
 
     .menu-items {
@@ -2378,6 +2392,7 @@
     <template v-else>
       <!-- ── Menu: under the shell; slide the shell right to see it ── -->
       <div class="menu-panel" :inert="!menuOpen" :style="{ '--drawer-w': drawerW + 'px' }">
+          <div class="menu-logo app-logo">Gym<span>us</span></div>
           <nav class="menu-items">
             <button :class="['menu-item', view==='session'   ? 'active':'']" @click="navigate('session')">
               <svg class="menu-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 5v14M17.5 5v14M3 8.5v7M21 8.5v7M6.5 12h11"/></svg> Session
@@ -2394,6 +2409,7 @@
             <button :class="['menu-foot-link', view==='backup' ? 'active' : '']" @click="navigate('backup')">Backup &amp; restore</button>
             <p class="menu-foot-note">All data stored on this device.<br>No account, no server, no nonsense.</p>
           </div>
+          <div class="menu-dim" :class="{ settling: drawerAnim }" :style="{ opacity: 1 - drawerX / drawerW }"></div>
       </div>
 
       <div class="shell" :class="{ pushed: drawerX > 0, settling: drawerAnim }" :style="shellStyle" @transitionend.self="onShellSettled">
@@ -2407,7 +2423,7 @@
             </svg>
           </button>
         </div>
-        <div class="header-center"><span class="app-logo">Gym<span>us</span></span></div>
+        <div class="header-center"></div>
         <div id="header-right" class="header-right"></div>
       </header>
 
