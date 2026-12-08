@@ -243,13 +243,25 @@
       -webkit-tap-highlight-color: transparent;
     }
 
+    /* Line icons in the same weight as the header's menu and close icons;
+       quiet grey, accent when the item is current */
+    .menu-icon {
+      flex-shrink: 0;
+      color: var(--text-secondary);
+      transition: color 150ms;
+    }
+
+    .menu-item.active .menu-icon {
+      color: var(--accent-dark);
+    }
+
     .menu-item:active,
     .menu-item.active {
       background: color-mix(in srgb, var(--accent) 12%, var(--bg-card));
       color: var(--accent-dark);
     }
 
-    /* Footer lines start where the item labels start (12px list + 16px item padding) */
+    /* Footer lines start on the icons' left edge (12px list + 16px item padding) */
     .menu-foot {
       padding: 0 28px;
     }
@@ -2309,13 +2321,13 @@
           </div>
           <nav class="menu-items">
             <button :class="['menu-item', view==='session'   ? 'active':'']" @click="navigate('session')">
-              Session
+              <svg class="menu-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 5v14M17.5 5v14M3 8.5v7M21 8.5v7M6.5 12h11"/></svg> Session
             </button>
             <button :class="['menu-item', view==='setup'     ? 'active':'']" @click="navigate('setup')">
-              Programme
+              <svg class="menu-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2.5"/><path d="M9 9h6M9 13h6M9 17h3.5"/></svg> Programme
             </button>
             <button :class="['menu-item', view==='analytics' ? 'active':'']" @click="navigate('analytics')">
-              Progress
+              <svg class="menu-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17l5-5 4 3 7-7"/><path d="M15 8h5v5"/></svg> Progress
             </button>
           </nav>
           <div class="menu-foot">
