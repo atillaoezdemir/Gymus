@@ -1,4 +1,4 @@
-// setup.js — Setup tab views
+// setup.js — Programme views (menu: "Programme")
 
 import {
   saveProgram, getTemplates, saveTemplate, deleteTemplate,

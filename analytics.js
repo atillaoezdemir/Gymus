@@ -1,4 +1,4 @@
-// analytics.js — Analytics tab: Overview · Exercises · History
+// analytics.js — Progress (menu: "Progress"): Overview · Exercises · History
 //
 // Training is measured in working sets (the volume measure the research uses),
 // strength in estimated 1RM per exercise. Tonnage (sets × reps × kg) is left out
