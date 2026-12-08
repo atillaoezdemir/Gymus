@@ -2261,7 +2261,7 @@
     import { SessionView } from './session.js';
     import { AnalyticsView } from './analytics.js';
 
-    const { createApp, ref, reactive, computed, onMounted } = Vue;
+    const { createApp, ref, reactive, computed, onMounted, nextTick } = Vue;
 
     const App = {
       components: { SetupView, SessionView, AnalyticsView, ImportExportView, DrumPicker, SetIndicator },
@@ -2353,9 +2353,14 @@
           loading.value = false;
         }
 
+        // Views mount one tick after the shell is in the document: they teleport
+        // into #header-right, which must already be findable by then
+        const shellReady = ref(false);
         onMounted(async () => {
           await initDB();
           await loadData();
+          await nextTick();
+          shellReady.value = true;
           // Register service worker
           if ('serviceWorker' in navigator) {
             navigator.serviceWorker.register('./service-worker.js').catch(() => { });
@@ -2373,7 +2378,7 @@
 
         const viewLabel = computed(() => ({ session: 'Session', setup: 'Programme', analytics: 'Progress', backup: 'Backup' }[view.value]));
 
-        return { view, menuOpen, drawerW, drawerX, drawerAnim, shellStyle, scrimStyle, onShellSettled, openMenu, closeMenu, toggleMenu, program, templates, appState, loading, navigate, onRefresh, onSessionDone, onSetupSaved, onGoSetup, viewLabel };
+        return { shellReady, view, menuOpen, drawerW, drawerX, drawerAnim, shellStyle, scrimStyle, onShellSettled, openMenu, closeMenu, toggleMenu, program, templates, appState, loading, navigate, onRefresh, onSessionDone, onSetupSaved, onGoSetup, viewLabel };
       },
       template: `
   <div>
@@ -2421,7 +2426,7 @@
       </header>
 
       <!-- ── Views ── -->
-      <div style="flex:1; display:flex; flex-direction:column; min-height:0;">
+      <div v-if="shellReady" style="flex:1; display:flex; flex-direction:column; min-height:0;">
         <transition name="fade" mode="out-in">
           <SessionView
             v-if="view==='session'"
