@@ -684,7 +684,7 @@
     }
 
     .ready .step-hit {
-      transition: transform 480ms cubic-bezier(.4, 0, .2, 1);
+      transition: transform var(--glide);
     }
 
     .step-hit:active {
@@ -750,15 +750,19 @@
     }
 
     /* Everything glides together on one curve */
+    /* Slow and soft: an eased start as well as an eased landing */
+    .step-track {
+      --glide: 800ms cubic-bezier(.45, .05, .2, 1);
+    }
+
     .ready .step-node {
-      transition: transform 480ms cubic-bezier(.4, 0, .2, 1), width 480ms cubic-bezier(.4, 0, .2, 1),
-        height 480ms cubic-bezier(.4, 0, .2, 1), margin-top 480ms cubic-bezier(.4, 0, .2, 1),
-        background 480ms ease, box-shadow 480ms ease;
+      transition: transform var(--glide), width var(--glide), height var(--glide), margin-top var(--glide),
+        background 600ms ease, box-shadow 600ms ease;
       will-change: transform;
     }
 
     .ready .step-line {
-      transition: background 480ms ease;
+      transition: background 600ms ease;
     }
 
     .ready .step-dots,
