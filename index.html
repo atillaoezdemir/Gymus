@@ -695,11 +695,24 @@
       position: absolute;
       top: 9px;
       height: 2px;
+      border-radius: 1px;
       background: var(--border);
     }
 
-    .step-line.done {
+    /* The finished colour is a fill that grows along the line (and shrinks
+       back) on the same glide as the dots, instead of switching in place */
+    .step-line::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
       background: var(--accent);
+      transform: scaleX(0);
+      transform-origin: left center;
+    }
+
+    .step-line.done::after {
+      transform: scaleX(1);
     }
 
     .step-node {
@@ -761,8 +774,8 @@
       will-change: transform;
     }
 
-    .ready .step-line {
-      transition: background 600ms ease;
+    .ready .step-line::after {
+      transition: transform var(--glide);
     }
 
     .ready .step-dots,
