@@ -164,7 +164,7 @@ Call navigator.storage.persist() on app startup. If denied, show a one-time soft
 
 &#x20;   // Before the session (asked after "Let's do it", before the clock starts). All 0–10 whole numbers.
 
-&#x20;   sleepTime: number;          // hours slept last night, 0–10 (10 = 10 or more)
+&#x20;   sleepTime: number;          // hours slept last night, 0–14 (14 = 14 or more)
 
 &#x20;   sleepQuality: number;       // 0 very poorly – 10 excellent
 
@@ -594,7 +594,7 @@ Card 3 — RPE
 
 After Card 3:
 
-\- After an exercise's last planned set (saved or skipped) the session goes straight on to the next exercise's rest; there is no in-between screen (the exercise name and stepper already show where you are). After the session's last set the "End session?" bottom sheet opens; "Keep going" stays on that exercise, where Ready adds an extra set. Sets beyond the planned count can't be skipped (no Skip set; Ready fills the footer); while one is running, "Cancel" replaces Skip set and returns to the rest without logging anything, with the rest clock carrying on. To add a set to an earlier exercise, pick it from the exercise list.
+\- After an exercise's last planned set (saved or skipped) the session goes straight on to the next exercise's rest; there is no in-between screen (the exercise name and stepper already show where you are). After the session's last set the "End session?" bottom sheet opens; "Keep going" stays on that exercise, where Ready adds an extra set. Sets beyond the planned count can't be skipped (no Skip set; Ready fills the footer); while one is running, "Cancel" replaces Skip set and returns to the rest without logging anything, with the rest clock carrying on. To add a set to an earlier exercise, pick it from the exercise list. In a rest, tapping a step of the stepper under the title does the same as picking that exercise from the list.
 
 \- Append the completed set to the in-progress exerciseLogs entry
 

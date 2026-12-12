@@ -667,6 +667,30 @@
       height: 20px;
     }
 
+    /* Invisible 44px tap target over each step */
+    .step-hit {
+      position: absolute;
+      left: 0;
+      top: 50%;
+      z-index: 3;
+      width: 44px;
+      height: 44px;
+      margin-top: -22px;
+      border: 0;
+      border-radius: 50%;
+      background: transparent;
+      -webkit-tap-highlight-color: transparent;
+      cursor: pointer;
+    }
+
+    .ready .step-hit {
+      transition: transform 480ms cubic-bezier(.4, 0, .2, 1);
+    }
+
+    .step-hit:active {
+      background: color-mix(in srgb, var(--text-primary) 6%, transparent);
+    }
+
     .step-line {
       position: absolute;
       top: 9px;
@@ -945,7 +969,8 @@
       resize: none;
       font-size: 14px;
       color: var(--text-primary);
-      min-height: 52px;
+      /* Three lines (inputs are 16px on iOS to avoid zoom) */
+      height: 4.5em;
       font-family: inherit;
       line-height: 1.5;
     }

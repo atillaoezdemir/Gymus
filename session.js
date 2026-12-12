@@ -31,13 +31,14 @@ function fmtSecs(s) {
 }
 
 // ── Check-in questions ───────────────────────────────────────────────────────
-// Every answer is a whole number from 0 to 10, with both ends named. Before the
+// Every answer is a whole number from 0 to 10, with both ends named (sleep is
+// counted in hours, 0 to 14, where 14 means 14 or more). Before the
 // session: how the body arrives (sleep, recovery, pain since last time, stress,
 // motivation). After: how the session went. `first` is the starting value the
 // very first time; after that each question starts where it was last answered.
 const LOW = 'Not at all', HIGH = 'Extremely';
 export const BEFORE_QUESTIONS = [
-  { key: 'sleepTime', q: 'How many hours did you sleep last night?', lo: 'None', hi: 'or more', first: 7 },
+  { key: 'sleepTime', q: 'How many hours did you sleep last night?', lo: 'None', hi: 'or more', first: 7, max: 14 },
   { key: 'sleepQuality', q: 'How well did you sleep?', lo: 'Very poorly', hi: 'Excellent', first: 5 },
   { key: 'recovery', q: 'How recovered do you feel?', lo: 'Not at all', hi: 'Fully', first: 5 },
   { key: 'jointPain', q: 'Any joint or tendon pain since your last workout?', lo: 'None', hi: 'Worst', first: 0 },
@@ -85,7 +86,7 @@ export const CheckIn = {
 
     const startOf = q => {
       const v = answers[q.key] ?? starts.value[q.key] ?? q.first;
-      return Math.min(10, Math.max(0, v));
+      return Math.min(q.max ?? 10, Math.max(0, v));
     };
     onMounted(async () => {
       starts.value = await lastAnswers(props.questions.map(q => q.key));
@@ -128,10 +129,10 @@ export const CheckIn = {
           <h2>{{ cur.q }}</h2>
         </div>
         <div class="checkin-scale">
-          <ValueWheel :key="cur.key" v-model="val" :label="''" :step="1" :grain="1" :min="0" :max="10" :major="5" :px="120" :coast="3" :typeable="false" peek />
+          <ValueWheel :key="cur.key" v-model="val" :label="''" :step="1" :grain="1" :min="0" :max="cur.max ?? 10" :major="5" :px="120" :coast="3" :typeable="false" peek />
           <div class="checkin-ends" aria-hidden="true">
             <span><b>0</b>{{ cur.lo }}</span>
-            <span><b>10</b>{{ cur.hi }}</span>
+            <span><b>{{ cur.max ?? 10 }}</b>{{ cur.hi }}</span>
           </div>
         </div>
       </div>
@@ -317,7 +318,9 @@ export const ActiveSessionView = {
         const w = g.current ? 14 + g.sets.length * 10 - 4 : g.complete ? 16 : 10;
         const h = g.current ? 20 : w;
         const f = groups.length > 1 ? i / (groups.length - 1) : 0.5;
-        return { ...g, style: { width: w + 'px', height: h + 'px', marginTop: -h / 2 + 'px', transform: `translateX(${f * (trackW.value - w)}px)` } };
+        const x = f * (trackW.value - w);
+        return { ...g, i, style: { width: w + 'px', height: h + 'px', marginTop: -h / 2 + 'px', transform: `translateX(${x}px)` },
+                 hit: { transform: `translateX(${x + w / 2 - 22}px)` } };
       });
     });
     const stepLines = computed(() => {
@@ -866,8 +869,13 @@ export const ActiveSessionView = {
 
         <!-- Whole session at a glance: a stepper of exercises; the current step
              opens up to show its sets, finished steps close with a tick -->
-        <div class="stepper" aria-hidden="true">
+        <div class="stepper">
           <div :ref="setTrack" :class="['step-track', trackReady && 'ready']">
+            <!-- In a rest, tap a step to switch to that exercise (as from the picker) -->
+            <template v-if="phase==='break'">
+              <button v-for="g in stepNodes" :key="'hit' + g.id" type="button" class="step-hit" :style="g.hit"
+                :aria-label="g.name" :aria-current="g.current || null" @click="goToExercise(g.i)"></button>
+            </template>
             <div v-for="l in stepLines" :key="l.i" :class="['step-line', l.done && 'done']" :style="l.style"></div>
             <div v-for="g in stepNodes" :key="g.id" :style="g.style"
               :class="['step-node', g.current ? 'step-node--current' : g.complete ? 'step-node--done' : g.started && 'step-node--started']">
