@@ -185,7 +185,11 @@ export const ValueWheel = {
     const pxv = ref(props.tune && saved.px ? saved.px : props.px);
     const coastv = ref(props.tune && saved.coast != null ? saved.coast : props.coast);
     function setTune(k, d) {
-      if (k === 'px') pxv.value = Math.max(4, Math.min(120, pxv.value + d));
+      // Bigger steps further up so high values are a few taps away
+      if (k === 'px') {
+        const v = pxv.value, step = (d > 0 ? v >= 100 : v > 100) ? 10 : (d > 0 ? v >= 40 : v > 40) ? 5 : 2;
+        pxv.value = Math.max(4, Math.min(400, v + Math.sign(d) * step));
+      }
       else coastv.value = Math.max(0, Math.min(40, coastv.value + d));
       try { localStorage.setItem('vw-tune-' + props.tune, JSON.stringify({ px: pxv.value, coast: coastv.value })); } catch {}
     }
