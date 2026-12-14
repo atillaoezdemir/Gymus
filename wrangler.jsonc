@@ -23,8 +23,8 @@
     {
       "binding": "DB",
       "database_name": "gymus",
-      // Placeholder until the database is created in the account
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      // Region: Western Europe
+      "database_id": "57acb050-633c-46f8-936f-2cc88247ad5d",
       "migrations_dir": "worker/migrations"
     }
   ],
