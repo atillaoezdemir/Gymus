@@ -9,6 +9,10 @@
   "name": "gymus",
   "main": "worker/index.js",
   "compatibility_date": "2026-12-01",
+  // Live at https://gymus.communal-fitness.workers.dev
+  "workers_dev": true,
+  // No per-version preview hostnames: Access guards the production hostname only
+  "preview_urls": false,
   "assets": {
     // The repo root is the app; .assetsignore keeps everything else out
     "directory": ".",
@@ -32,8 +36,8 @@
     // Filled in once the Access application exists:
     // team domain, e.g. https://<team>.cloudflareaccess.com, and the application's AUD tag
     "ACCESS_TEAM_DOMAIN": "",
-    "ACCESS_AUD": "",
-    // Comma-separated e-mails that may delete anyone's songs and events
-    "ADMIN_EMAILS": ""
+    "ACCESS_AUD": ""
+    // ADMIN_EMAILS (comma-separated, may delete anyone's songs and events) is a
+    // secret, so no e-mail lands in the repo: npx wrangler secret put ADMIN_EMAILS
   }
 }
