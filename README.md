@@ -6,8 +6,8 @@ Gymus is a Progressive Web App built for one person and one phone. Add it to you
 
 <p align="center">
   <img src="docs/screenshots/01-pre-session.jpg" width="220" alt="Pre-session screen showing the next workout of the cycle">
-  <img src="docs/screenshots/02-break.jpg" width="220" alt="Active session with session and break timers">
-  <img src="docs/screenshots/09-analytics.jpg" width="220" alt="Analytics with max-weight progression and session duration">
+  <img src="docs/screenshots/03-rest.jpg" width="220" alt="Active session during a rest, with the exercise stepper and set table">
+  <img src="docs/screenshots/10-exercise-progress.jpg" width="220" alt="Exercise progress with top weight, estimated one-rep max and records">
 </p>
 
 ---
@@ -15,11 +15,11 @@ Gymus is a Progressive Web App built for one person and one phone. Add it to you
 ## Features
 
 - **Cycle-based programmes.** Define a cycle of sessions (push, pull, legs and so on). Gymus always knows which session is next and when you last did it.
-- **One prompt at a time.** Weight, reps and RPE are entered on full-screen drum pickers, each pre-filled with what you lifted last time.
-- **Session and break timers.** The break timer starts the moment you tap *Done* and survives the app being closed or reloaded.
+- **Focused set entry.** Reps, weight and RPE sit on one screen with sliding wheels, pre-filled from the matching set last time.
+- **Session and rest timers.** The rest timer runs between sets and survives the app being closed or reloaded.
 - **Per-exercise notes** carry over to the next time you do that session.
-- **Post-session check-in.** Rate 11 aspects such as energy, sleep and focus, then add a free-text note.
-- **Analytics.** Per-exercise charts (volume, max weight, reps, RPE, set and rest time, scatter plots) plus session-level trends for duration, physical score and mental score.
+- **Before-and-after check-ins.** Sleep, recovery, pain, stress and motivation before training; session RPE, performance and enjoyment afterwards, followed by a free-text note.
+- **Progress.** Cycle totals, a training calendar and monthly check-in averages, plus per-exercise top weight, estimated 1RM, records and a full session history.
 - **Offline first.** A service worker caches every asset; nothing is ever sent to a server.
 - **Backup.** Export all data as JSON and import it again on another device.
 
@@ -29,31 +29,38 @@ The interface is designed for use mid-workout: a warm off-white palette with mut
 
 ### 1. Start the session
 
-| Next session | During the break |
+| Next session | Before check-in |
 |:---:|:---:|
-| <img src="docs/screenshots/01-pre-session.jpg" width="260" alt="Pre-session"> | <img src="docs/screenshots/02-break.jpg" width="260" alt="Break"> |
-| The next session of the cycle, its exercises and when you last did it. Start it or skip it. | Session and break timers, what you did last time, and your note for this exercise. Tap the exercise name to jump to another one. |
+| <img src="docs/screenshots/01-pre-session.jpg" width="260" alt="Pre-session"> | <img src="docs/screenshots/02-check-in.jpg" width="260" alt="Before-session check-in"> |
+| The next session of the cycle, its exercises and when you last did it. Start it or skip it. | Six quick questions about sleep, recovery, pain, stress and motivation, each answered on a wheel. |
 
-### 2. Log the set
+### 2. Train and log the set
 
-After tapping *Done*, three full-screen cards follow one another. Swipe the drum to change the value. *Prev* shows the matching set from last time.
-
-| Weight | Reps | RPE |
-|:---:|:---:|:---:|
-| <img src="docs/screenshots/03-mass.jpg" width="220" alt="Weight entry"> | <img src="docs/screenshots/04-reps.jpg" width="220" alt="Reps entry"> | <img src="docs/screenshots/05-rpe.jpg" width="220" alt="RPE entry"> |
+| Rest | Log the set |
+|:---:|:---:|
+| <img src="docs/screenshots/03-rest.jpg" width="260" alt="Rest timer during a session"> | <img src="docs/screenshots/04-set-entry.jpg" width="260" alt="Reps, weight and RPE entry"> |
+| The stepper shows the whole session, while the table keeps last time beside today. Tap an exercise step to switch order. | Reps, weight and RPE are adjusted together on sliding wheels, with the matching set from last time underneath. |
 
 ### 3. Wrap up
 
-| Check-in (1 of 11) | Session notes |
+| After check-in | Session notes |
 |:---:|:---:|
-| <img src="docs/screenshots/06-evaluation.jpg" width="260" alt="Evaluation"> | <img src="docs/screenshots/07-notes.jpg" width="260" alt="Notes"> |
-| Rate each item from 0 to 10. Skip twice in a row to end the check-in early. | Add a free-text note, then save and finish. |
+| <img src="docs/screenshots/05-after-check-in.jpg" width="260" alt="After-session check-in"> | <img src="docs/screenshots/06-notes.jpg" width="260" alt="Session notes"> |
+| Rate the whole session, your performance and how much you enjoyed it. | Add a free-text note, then save and finish. |
 
-### 4. Track progress
+### 4. Programme and navigation
 
-| Exercise charts | Session trends | Navigation |
+| Programme | Menu |
+|:---:|:---:|
+| <img src="docs/screenshots/08-programme.jpg" width="260" alt="Programme sessions"> | <img src="docs/screenshots/07-menu.jpg" width="260" alt="Push menu"> |
+| Edit the sessions in your cycle or add another one. | Swipe or tap to push the page aside and reveal Session, Programme, Progress and backup. |
+
+### 5. Track progress
+
+| Overview | Exercise progress | History |
 |:---:|:---:|:---:|
-| <img src="docs/screenshots/09-analytics.jpg" width="220" alt="Exercise analytics"> | <img src="docs/screenshots/10-session-trends.jpg" width="220" alt="Session trends"> | <img src="docs/screenshots/08-menu.jpg" width="220" alt="Menu"> |
+| <img src="docs/screenshots/09-progress-overview.jpg" width="220" alt="Progress overview"> | <img src="docs/screenshots/10-exercise-progress.jpg" width="220" alt="Exercise progress"> | <img src="docs/screenshots/11-history.jpg" width="220" alt="Session history"> |
+| Sets per cycle, a training calendar and how sessions felt. | Top weight, estimated 1RM, records and recent sets for one exercise. | Every session grouped by cycle, expandable down to each set. |
 
 ## Getting started
 
@@ -61,7 +68,7 @@ After tapping *Done*, three full-screen cards follow one another. Swipe the drum
 
 1. Open the link above in **Safari** on your iPhone.
 2. Tap **Share → Add to Home Screen**.
-3. Launch Gymus from the home screen, go to **Setup** and create your cycle.
+3. Launch Gymus from the home screen, go to **Programme** and create your cycle.
 
 After the first launch the app works fully offline.
 
@@ -93,7 +100,7 @@ Then open <http://localhost:8000>. Service workers need `localhost` or HTTPS, so
 index.html          App shell, styles, root component and navigation
 session.js          Pre-session, active session, set entry and check-in
 setup.js            Cycle configuration, editing and JSON import/export
-analytics.js        Exercise and session charts, session log browser
+analytics.js        Progress overview, exercise progress and history
 components.js       Drum picker, set indicator, stopwatch
 db.js               Dexie schema and data access
 service-worker.js   Offline cache (bump CACHE_NAME on every release)
@@ -106,11 +113,11 @@ docs/screenshots/   Images used in this README
 
 - Everything is stored in IndexedDB in your browser. There is no account, no server and no analytics.
 - On startup Gymus asks the browser for persistent storage so iOS is less likely to evict your data.
-- Deleting the home-screen app or clearing Safari website data deletes your history. **Export a JSON backup regularly** from the Setup screen.
+- Deleting the home-screen app or clearing Safari website data deletes your history. **Export a JSON backup regularly** from **Backup & restore** in the menu.
 
 ### How session time is measured
 
-If the app is closed mid-workout and reopened more than an hour later, that gap is not counted toward the session duration or the break, and the break timer starts again. Sessions recorded before this rule existed may contain gaps of several days; the analytics screen recognises implausible values (sessions over 4 h, sets over 10 min, rests over 15 min). For those it rebuilds the duration from the set timings, so old records no longer distort the charts.
+If the app is closed mid-workout and reopened more than an hour later, that gap is not counted toward the session duration or the rest, and the rest timer starts again. Sessions recorded before this rule existed may contain gaps of several days; the Progress screens recognise implausible values (sessions over 4 h, sets over 10 min, rests over 15 min). For those it rebuilds the duration from the set timings, so old records no longer distort the charts.
 
 ## Releasing an update
 
