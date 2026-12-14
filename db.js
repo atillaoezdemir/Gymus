@@ -83,12 +83,39 @@ async function getLastLogForTemplate(templateId) {
 async function addSessionLog(log) { return db.sessionLogs.add(plain(log)); }
 async function putSessionLog(log) { return db.sessionLogs.put(plain(log)); }
 
+// ── Whole-database snapshot (backup file + optional cloud sync) ─────────────
+// One snapshot shape everywhere: every table as an array of rows, exactly as
+// the JSON backup file has always stored it.
+const SNAPSHOT_TABLES = ['programs', 'sessionTemplates', 'sessionLogs', 'appState', 'exerciseDefaults'];
 
+async function collectSnapshot() {
+  const out = {};
+  for (const t of SNAPSHOT_TABLES) out[t] = await db[t].toArray();
+  return out;
+}
+
+function isValidSnapshot(data) {
+  return !!data && Array.isArray(data.programs) && Array.isArray(data.sessionTemplates);
+}
+
+// Replaces everything on this device with the snapshot, atomically.
+async function applySnapshot(data) {
+  await db.transaction('rw', SNAPSHOT_TABLES.map(t => db[t]), async () => {
+    for (const t of SNAPSHOT_TABLES) {
+      await db[t].clear();
+      // plain(): callers may hand us Vue reactive Proxies (e.g. the restore
+      // confirmation holds the parsed backup in a ref); IndexedDB's structured
+      // clone rejects Proxies on iOS Safari with a DataCloneError.
+      if (data[t]?.length) await db[t].bulkAdd(plain(data[t]));
+    }
+  });
+}
 
 export {
   db, initDB,
   getAppState, patchAppState,
   getActiveProgram, saveProgram, deleteActiveProgram,
   getTemplates, saveTemplate, deleteTemplate,
-  getAllLogs, getLogsForTemplate, getLastLogForTemplate, addSessionLog, putSessionLog
+  getAllLogs, getLogsForTemplate, getLastLogForTemplate, addSessionLog, putSessionLog,
+  SNAPSHOT_TABLES, collectSnapshot, isValidSnapshot, applySnapshot
 };

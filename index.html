@@ -9,6 +9,20 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Gymus">
   <meta name="description" content="Personal gym session tracker — offline and private.">
+  <meta name="theme-color" content="#FAF9F6">
+  <script>
+    // Apply the saved appearance before first paint (see appearance.js)
+    try {
+      var saved = JSON.parse(localStorage.getItem('gymus-appearance') || '{}');
+      var theme = saved.theme === 'dark' || saved.theme === 'light' ? saved.theme
+        : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      document.documentElement.dataset.theme = theme;
+      document.documentElement.dataset.accent = saved.accent || 'sage';
+      document.documentElement.style.colorScheme = theme;
+      document.querySelector('meta[name="theme-color"]')
+        .setAttribute('content', theme === 'dark' ? '#171512' : '#FAF9F6');
+    } catch (e) { /* defaults are fine */ }
+  </script>
   <title>Gymus</title>
   <link rel="icon"
     href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏋️</text></svg>">
@@ -66,6 +80,40 @@
       --space-4: 16px;
       --space-5: 24px;
       --space-6: 32px;
+    }
+
+    /* Accent colours (menu → Appearance); sage is the default above */
+    html[data-accent="ocean"]      { --accent: #5B84AE; --accent-dark: #3E648C; }
+    html[data-accent="terracotta"] { --accent: #C07856; --accent-dark: #9E5C3D; }
+    html[data-accent="violet"]     { --accent: #8B7BB8; --accent-dark: #6C5A9E; }
+
+    /* Dark theme: same warm neutrals, inverted */
+    html[data-theme="dark"] {
+      --bg: #171512;
+      --bg-card: #211E1A;
+      --bg-card-alt: #2B2721;
+      --text-primary: #F0EBE3;
+      --text-secondary: #A79E93;
+      --text-muted: #6E675E;
+      --accent: #93B189;
+      --accent-dark: #A9C4A0;
+      --accent-warm: #BFA27E;
+      --danger: #D08A7D;
+      --danger-light: #3A2723;
+      --border: #332E27;
+      --border-strong: #453E34;
+      --shadow-sm: 0 1px 4px rgba(0, 0, 0, 0.35);
+      --shadow: 0 3px 14px rgba(0, 0, 0, 0.45);
+      --shadow-lg: 0 10px 40px rgba(0, 0, 0, 0.6);
+    }
+
+    html[data-theme="dark"][data-accent="ocean"]      { --accent: #7FA6C9; --accent-dark: #9DBCD8; }
+    html[data-theme="dark"][data-accent="terracotta"] { --accent: #D2926F; --accent-dark: #DFA98C; }
+    html[data-theme="dark"][data-accent="violet"]     { --accent: #A894CC; --accent-dark: #BCAAD9; }
+
+    /* Smooth the flip between themes */
+    body, .shell, .card, .menu-panel, .app-header, .btn, .input, .chat-bubble {
+      transition: background-color 250ms ease, border-color 250ms ease, color 250ms ease;
     }
 
     *,
@@ -309,6 +357,577 @@
       width: 100%;
       font-size: var(--fs-small);
       color: var(--text-secondary);
+    }
+
+    /* ── Music board ── */
+    .music-form-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-bottom: 12px;
+    }
+
+    .music-post-title {
+      font-size: 17px;
+      font-weight: 700;
+      line-height: 1.3;
+      color: var(--text-primary);
+      overflow-wrap: anywhere;
+    }
+
+    .music-note-icon {
+      flex-shrink: 0;
+      color: var(--accent-dark);
+      display: flex;
+    }
+
+    .music-post-note {
+      margin-top: 8px;
+      font-size: 15px;
+      line-height: 1.5;
+      color: var(--text-primary);
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    /* Post actions share the row instead of stretching full width */
+    .music-post .music-link {
+      flex: 1;
+      width: auto;
+      text-decoration: none;
+    }
+
+    .music-refresh.btn {
+      width: auto;
+      min-height: 36px;
+      padding: 8px 14px;
+    }
+
+    /* ── Chat ── */
+    .menu-badge {
+      margin-left: auto;
+      min-width: 22px;
+      height: 22px;
+      padding: 0 6px;
+      border-radius: 999px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .chat-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-bottom: 12px;
+    }
+
+    .chat-row {
+      display: flex;
+      justify-content: flex-start;
+    }
+
+    .chat-row--own {
+      justify-content: flex-end;
+    }
+
+    .chat-bubble {
+      max-width: 82%;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      border-bottom-left-radius: var(--radius-xs);
+      padding: 10px 14px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .chat-bubble--own {
+      background: var(--accent);
+      border-color: var(--accent);
+      border-bottom-left-radius: var(--radius);
+      border-bottom-right-radius: var(--radius-xs);
+      color: #fff;
+    }
+
+    .chat-name {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent-dark);
+      margin-bottom: 2px;
+    }
+
+    .chat-body {
+      font-size: 15px;
+      line-height: 1.45;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    .chat-meta {
+      margin-top: 4px;
+      font-size: 11px;
+      color: var(--text-muted);
+      text-align: right;
+    }
+
+    .chat-bubble--own .chat-meta {
+      color: rgba(255, 255, 255, 0.75);
+    }
+
+    .chat-delete {
+      margin-left: 8px;
+      font-size: 11px;
+      font-weight: 600;
+      color: inherit;
+      opacity: 0.75;
+      padding: 2px 0;
+    }
+
+    .chat-delete--confirm {
+      opacity: 1;
+      text-decoration: underline;
+    }
+
+    .chat-composer {
+      flex-shrink: 0;
+      display: flex;
+      gap: 8px;
+      padding-top: 8px;
+      background: var(--bg);
+    }
+
+    /* Higher specificity than .input/.btn (defined later, width: 100%):
+       the composer row must share its width, not stack full-width */
+    .chat-composer .chat-input {
+      flex: 1 1 auto;
+      width: auto;
+      min-width: 0;
+    }
+
+    .chat-composer .chat-send {
+      flex: 0 0 auto;
+      width: auto;
+      padding-left: 20px;
+      padding-right: 20px;
+    }
+
+    /* ── Leaderboard ── */
+    .board-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 16px 20px;
+    }
+
+    .board-row--first {
+      border-color: var(--accent);
+      background: color-mix(in srgb, var(--accent) 10%, var(--bg-card));
+    }
+
+    .board-row--own .board-name {
+      font-weight: 700;
+    }
+
+    .board-rank {
+      flex-shrink: 0;
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: var(--bg-card-alt);
+      color: var(--text-secondary);
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .board-rank--first {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    .board-name {
+      flex: 1;
+      min-width: 0;
+      font-size: 16px;
+      overflow-wrap: anywhere;
+    }
+
+    .board-name small {
+      display: block;
+      font-size: 12px;
+      font-weight: 400;
+      color: var(--text-secondary);
+      margin-top: 1px;
+    }
+
+    .board-time {
+      flex-shrink: 0;
+      font-size: 18px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ── Appearance picker (menu) ── */
+    .appearance {
+      padding: 16px 8px 4px;
+    }
+
+    .appearance-label {
+      font-size: var(--fs-label);
+      font-weight: 700;
+      letter-spacing: 1.2px;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+      margin-bottom: 10px;
+    }
+
+    .appearance-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .appearance-seg {
+      flex: 1;
+      display: flex;
+      background: var(--bg-card-alt);
+      border-radius: 999px;
+      padding: 3px;
+    }
+
+    .appearance-seg button {
+      flex: 1;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 7px 0;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+
+    .appearance-seg button.active {
+      background: var(--bg-card);
+      color: var(--text-primary);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .accent-dot {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      border: 2px solid transparent;
+      cursor: pointer;
+      padding: 0;
+    }
+
+    .accent-dot.active {
+      border-color: var(--bg);
+      box-shadow: 0 0 0 2px var(--text-primary);
+    }
+
+    /* ── Avatars (chat, music, leaderboard) ── */
+    .avatar {
+      flex-shrink: 0;
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.3px;
+    }
+
+    .avatar--lg {
+      width: 52px;
+      height: 52px;
+      font-size: 18px;
+    }
+
+    .chat-row {
+      align-items: flex-end;
+      gap: 8px;
+    }
+
+    /* ── Leaderboard podium ── */
+    .podium {
+      display: flex;
+      align-items: flex-end;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .podium-place {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      text-align: center;
+      min-width: 0;
+    }
+
+    .podium-name {
+      font-size: 14px;
+      font-weight: 700;
+      overflow-wrap: anywhere;
+    }
+
+    .podium-time {
+      font-size: 13px;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .podium-bar {
+      width: 100%;
+      border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+      background: var(--bg-card-alt);
+      color: var(--text-secondary);
+      font-weight: 800;
+      font-size: 20px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      padding-top: 10px;
+    }
+
+    .podium-place--first .podium-bar {
+      background: color-mix(in srgb, var(--accent) 30%, var(--bg-card));
+      color: var(--accent-dark);
+    }
+
+    /* ── Pre-session hero ── */
+    .pre-card {
+      background: linear-gradient(160deg,
+        color-mix(in srgb, var(--accent) 16%, var(--bg-card)),
+        var(--bg-card) 58%);
+    }
+
+    .week-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 16px;
+    }
+
+    .week-chip {
+      background: var(--bg-card-alt);
+      border-radius: 999px;
+      padding: 7px 13px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .week-chip b {
+      color: var(--text-primary);
+    }
+
+    /* ── Rest clock ring: fills once a minute ── */
+    .hero-ring-wrap {
+      position: relative;
+      width: 196px;
+      height: 196px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-top: var(--space-2);
+    }
+
+    .hero-ring {
+      position: absolute;
+      inset: 0;
+      transform: rotate(-90deg);
+    }
+
+    .hero-ring circle {
+      fill: none;
+      stroke-width: 5;
+    }
+
+    .hero-ring .ring-track {
+      stroke: var(--bg-card-alt);
+    }
+
+    .hero-ring .ring-fill {
+      stroke: var(--accent);
+      stroke-linecap: round;
+      transition: stroke-dashoffset 900ms linear;
+    }
+
+    .hero-ring-wrap .hero-time {
+      margin-top: 0;
+      font-size: 52px;
+    }
+
+    /* Fixed-height column: header text, scrolling message list, composer.
+       The list is the scroller, so new messages can always be reached. */
+    .chat-view {
+      display: flex;
+      flex-direction: column;
+      height: calc(100dvh - 118px);
+      min-height: 320px;
+    }
+
+    .chat-view .chat-list {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior-y: contain;
+      touch-action: pan-y;
+    }
+
+    .main-content:has(.chat-view) {
+      padding-bottom: max(12px, env(safe-area-inset-bottom));
+    }
+
+    /* Small iOS-style switch for chat notifications. */
+    .push-switch {
+      flex: 0 0 auto;
+      width: 51px;
+      height: 31px;
+      padding: 2px;
+      border: none;
+      border-radius: 999px;
+      background: var(--border-strong, #c9c9c4);
+      cursor: pointer;
+      transition: background 0.2s ease;
+    }
+    .push-switch--on { background: var(--accent); }
+    .push-switch:disabled { opacity: 0.55; }
+    .push-switch-knob {
+      display: block;
+      width: 27px;
+      height: 27px;
+      border-radius: 50%;
+      background: #fff;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+      transition: transform 0.2s ease;
+    }
+    .push-switch--on .push-switch-knob { transform: translateX(20px); }
+
+    .day-chip {
+      width: 38px; height: 38px; border-radius: 50%;
+      border: 1px solid var(--border); background: var(--bg-card);
+      color: var(--text-secondary); font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+    .day-chip--on { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .chat-reactions { display: flex; gap: 4px; margin-top: 6px; }
+    .reaction-chip {
+      border: 1px solid var(--border); background: transparent; cursor: pointer;
+      border-radius: 999px; padding: 2px 8px; font-size: 13px; color: inherit;
+    }
+    .reaction-chip--mine { background: var(--accent-light, rgba(120,160,120,.25)); border-color: var(--accent); }
+    .reaction-chip--picker { font-size: 20px; padding: 4px 12px; }
+    .chat-bubble { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+    .challenge-track {
+      height: 12px; border-radius: 999px; overflow: hidden;
+      background: var(--bg-card-alt); border: 1px solid var(--border);
+    }
+    .daily-overlay {
+      position: fixed; inset: 0; z-index: 120; background: #000;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 12px; padding: 16px;
+    }
+    .daily-title { color: #fff; font-weight: 800; font-size: 20px; margin: 0; }
+    .daily-frame {
+      width: min(100%, calc((100dvh - 150px) * 9 / 16));
+      height: min(calc(100dvh - 150px), 640px);
+      border: 0; border-radius: 16px; background: #111;
+    }
+    .daily-close {
+      padding: 12px 34px; border-radius: 999px; border: 0; cursor: pointer;
+      background: var(--accent); color: #fff; font: inherit; font-weight: 700; font-size: 16px;
+    }
+    .event-when { display: flex; gap: 8px; }
+    .event-when .input { flex: 1; min-width: 0; }
+    .event-vote-row { display: flex; gap: 8px; margin: 10px 0 6px; }
+    .vote-btn {
+      flex: 1; padding: 14px 8px; border-radius: 14px; cursor: pointer;
+      font: inherit; font-weight: 700; font-size: 16px;
+      background: var(--surface-2, rgba(255,255,255,.08));
+      color: var(--text, #fff);
+      border: 2px solid var(--border, rgba(255,255,255,.25));
+    }
+    .vote-btn--coming.vote-btn--selected {
+      background: var(--accent); border-color: var(--accent); color: #fff;
+    }
+    .vote-btn--not.vote-btn--selected {
+      background: #b3261e; border-color: #b3261e; color: #fff;
+    }
+    .vote-btn:disabled { opacity: .6; }
+    .event-card .music-post-head { display: flex; gap: 10px; align-items: flex-start; }
+    .event-card .chat-delete { margin-left: auto; }
+    .welcome-overlay {
+      position: fixed; inset: 0; z-index: 200;
+      background: radial-gradient(120% 90% at 50% 110%, #2c3a2c 0%, #101410 55%, #070907 100%);
+      color: #f2f4f0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; text-align: center;
+      padding: 32px;
+    }
+    .welcome-video-wrap {
+      position: absolute; inset: 0; overflow: hidden; pointer-events: none;
+    }
+    .welcome-video-wrap iframe {
+      position: absolute; top: 50%; left: 50%;
+      width: 177.78vh; height: 100vh;
+      min-width: 100vw; min-height: 56.25vw;
+      transform: translate(-50%, -50%);
+      border: 0;
+    }
+    .welcome-shade {
+      position: absolute; inset: 0;
+      background: rgba(5, 8, 5, 0.92);
+      transition: background 0.8s ease;
+    }
+    .welcome-overlay--started .welcome-shade {
+      background: linear-gradient(180deg, rgba(5,8,5,.45), rgba(5,8,5,.25) 45%, rgba(5,8,5,.72));
+    }
+    .welcome-overlay > *:not(.welcome-video-wrap):not(.welcome-shade):not(.welcome-skip) { position: relative; z-index: 1; }
+    .welcome-rotate {
+      color: #fff; font-weight: 700; font-size: 17px; margin-bottom: 22px;
+      animation: welcome-pulse 1.6s ease-in-out infinite;
+    }
+    .welcome-overlay > .welcome-skip {
+      position: absolute; z-index: 2;
+      top: max(14px, env(safe-area-inset-top)); right: 16px;
+    }
+    .welcome-skip {
+      position: absolute; top: max(18px, env(safe-area-inset-top)); right: 20px;
+      background: none; border: none; color: rgba(255,255,255,.55);
+      font-size: 15px; font-weight: 600; cursor: pointer; padding: 8px;
+    }
+    .welcome-logo { font-size: 64px; font-weight: 800; letter-spacing: -2px; animation: welcome-pulse 1.6s ease-in-out infinite; }
+    .welcome-logo span { color: var(--accent); }
+    .welcome-sub { color: rgba(255,255,255,.65); font-size: 16px; margin: 14px 0 28px; }
+    .welcome-start { width: auto; padding-left: 36px; padding-right: 36px; font-size: 18px; }
+    .welcome-line {
+      font-size: clamp(30px, 8vw, 44px); font-weight: 800; letter-spacing: -0.5px;
+      line-height: 1.15; animation: welcome-line 3.6s ease both;
+    }
+    .welcome-line--final { font-size: clamp(56px, 16vw, 84px); letter-spacing: 2px; color: var(--accent); }
+    @keyframes welcome-pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.045); } }
+    @keyframes welcome-line {
+      0% { opacity: 0; transform: scale(.92) translateY(14px); }
+      18% { opacity: 1; transform: scale(1) translateY(0); }
+      82% { opacity: 1; }
+      100% { opacity: .25; }
+    }
+    .challenge-fill {
+      height: 100%; border-radius: 999px; background: var(--accent);
+      transition: width 0.4s ease;
     }
 
 
@@ -971,8 +1590,8 @@
 
     /* ── Note area ── */
     .note-area {
-      background: #FFFEF2;
-      border: 1.5px solid #E5DDB0;
+      background: color-mix(in srgb, var(--accent-warm) 10%, var(--bg-card));
+      border: 1.5px solid color-mix(in srgb, var(--accent-warm) 45%, var(--bg-card));
       border-radius: var(--radius-sm);
       padding: var(--space-3) var(--space-4);
       margin: 0 var(--space-4) var(--space-3);
@@ -1586,9 +2205,9 @@
     .an-legend { display: flex; gap: 16px; margin-top: var(--space-2); font-size: 12px; color: var(--text-secondary); }
     .an-legend span { display: inline-flex; align-items: center; gap: 6px; }
     .an-key-line { width: 14px; height: 0; border-top: 2.5px solid var(--accent); border-radius: 2px; }
-    .an-key-line--top { border-top: 2px solid #8A847C; }
-    .an-key-bar { width: 8px; height: 10px; border-radius: 2px; background: rgba(125,155,118,0.22); }
-    .an-key-bar--accent { background: rgba(125,155,118,0.45); }
+    .an-key-line--top { border-top: 2px solid var(--text-secondary); }
+    .an-key-bar { width: 8px; height: 10px; border-radius: 2px; background: color-mix(in srgb, var(--accent) 22%, transparent); }
+    .an-key-bar--accent { background: color-mix(in srgb, var(--accent) 45%, transparent); }
     .an-title--tight { margin-bottom: 2px; }
     /* Last session's figures: one inner panel, equal cells split by hairlines */
     .an-stats { display: grid; grid-auto-columns: 1fr; grid-auto-flow: column; margin-top: var(--space-4); background: var(--bg-card-alt); border-radius: var(--radius-sm); padding: 12px 0; }
@@ -2347,20 +2966,30 @@
     // ── Imports ────────────────────────────────────────────────────────────────────
     import {
       initDB, getAppState, patchAppState,
-      getActiveProgram, getTemplates
+      getActiveProgram, getTemplates, getAllLogs
     } from './db.js';
 
     import { DrumPicker, SetIndicator } from './components.js';
     import { SetupView, ImportExportView } from './setup.js';
     import { SessionView } from './session.js';
     import { AnalyticsView } from './analytics.js';
+    import { MusicView } from './music.js';
+    import { ChatView } from './chat.js';
+    import { LeaderboardView } from './leaderboard.js';
+    import { SettingsView } from './settings.js';
+    import { EventsView } from './events.js';
+    import { WelcomeTrailer, welcomeSeen } from './welcome.js';
+    import { ACCENTS, readAppearance, applyAppearance, setAppearance } from './appearance.js';
+    import { isSyncConfigured, hasStoredSyncSession, syncNow, getSyncSession, subscribeChatMessages, getChatUnreadCount, markChatSeen, publishLeaderboardStatsIfJoined, notifyWorkoutFinished } from './sync.js';
 
     const { createApp, ref, reactive, computed, onMounted, nextTick } = Vue;
 
     const App = {
-      components: { SetupView, SessionView, AnalyticsView, ImportExportView, DrumPicker, SetIndicator },
+      components: { SetupView, SessionView, AnalyticsView, MusicView, ChatView, LeaderboardView, SettingsView, EventsView, WelcomeTrailer, ImportExportView, DrumPicker, SetIndicator },
       setup() {
-        const view = ref('session');   // 'session' | 'setup' | 'analytics' | 'backup'
+        // A chat-notification tap lands on ./?view=chat
+        const startView = new URLSearchParams(location.search).get('view');
+        const view = ref(['chat', 'leaderboard', 'events'].includes(startView) ? startView : 'session');   // 'session' | 'setup' | 'analytics' | 'music' | 'chat' | 'leaderboard' | 'backup'
         // ── Push menu (drawer) ──
         const drawerW = ref(Math.min(280, Math.round(window.innerWidth * 0.8)));
         const drawerX = ref(0);        // px the shell is pushed right
@@ -2476,9 +3105,51 @@
           loading.value = false;
         }
 
+        // Optional cloud sync: only when configured and a previous sign-in
+        // exists on this device. Failures and conflicts never break the app;
+        // conflicts are resolved explicitly on the Backup screen.
+        async function autoSync() {
+          if (!isSyncConfigured() || !hasStoredSyncSession()) return;
+          try {
+            const result = await syncNow({ auto: true });
+            if (result.applied) { location.reload(); return; }
+            if (result.status === 'conflict' || result.status === 'error') {
+              console.warn('[Gymus sync]', result.status, result.message || '');
+            }
+          } catch (err) {
+            console.warn('[Gymus sync]', err);
+          }
+        }
+
+        // Chat unread badge: count others' messages since this device last
+        // opened chat, then keep it live while the app is open.
+        const chatUnread = ref(0);
+        async function initChatBadge() {
+          if (!isSyncConfigured() || !hasStoredSyncSession()) return;
+          try {
+            const session = await getSyncSession();
+            if (!session) return;
+            const ownId = session.user.id;
+            if (view.value !== 'chat') chatUnread.value = await getChatUnreadCount();
+            await subscribeChatMessages(
+              message => {
+                if (!message || message.user_id === ownId) return;
+                if (view.value === 'chat') markChatSeen(message.created_at);
+                else chatUnread.value += 1;
+              },
+              async () => {
+                if (view.value !== 'chat') {
+                  try { chatUnread.value = await getChatUnreadCount(); } catch { /* keep badge */ }
+                }
+              },
+            );
+          } catch { /* chat is optional; never break the app for the badge */ }
+        }
+
         // Views mount one tick after the shell is in the document: they teleport
         // into #header-right, which must already be findable by then
         const shellReady = ref(false);
+        const showWelcome = ref(false);
         onMounted(async () => {
           await initDB();
           await loadData();
@@ -2488,20 +3159,37 @@
           if ('serviceWorker' in navigator) {
             navigator.serviceWorker.register('./service-worker.js').catch(() => { });
           }
+          autoSync();
+          initChatBadge();
+          if (!welcomeSeen() && isSyncConfigured() && hasStoredSyncSession()) {
+            getSyncSession().then(session => { if (session) showWelcome.value = true; }).catch(() => {});
+          }
+          publishLeaderboardStatsIfJoined();
         });
 
         // Reload from DB on every navigation: views mutate appState (e.g. starting a
         // session) without telling App, so props would otherwise be stale on remount.
-        async function navigate(v) { closeMenu(); await loadData(); view.value = v; }
+        async function navigate(v) { closeMenu(); await loadData(); view.value = v; if (v === 'chat') chatUnread.value = 0; }
 
         async function onRefresh() { await loadData(); }
-        async function onSessionDone() { await loadData(); }
+        async function onSessionDone() {
+          await loadData(); autoSync();
+          const published = await publishLeaderboardStatsIfJoined();
+          if (published) {
+            const logs = await getAllLogs();
+            notifyWorkoutFinished(logs[0]?.totalDuration || 0);
+          }
+        }
         async function onSetupSaved() { await loadData(); view.value = 'session'; }
         function onGoSetup() { view.value = 'setup'; }
 
-        const viewLabel = computed(() => ({ session: 'Session', setup: 'Programme', analytics: 'Progress', backup: 'Backup' }[view.value]));
+        const appearance = ref(applyAppearance(readAppearance()));
+        function setTheme(theme) { appearance.value = setAppearance({ theme }); }
+        function setAccent(accent) { appearance.value = setAppearance({ accent }); }
 
-        return { shellReady, view, menuOpen, drawerW, drawerX, drawerAnim, shellStyle, scrimStyle, onShellSettled, openMenu, closeMenu, toggleMenu, program, templates, appState, loading, navigate, onRefresh, onSessionDone, onSetupSaved, onGoSetup, viewLabel };
+        const viewLabel = computed(() => ({ session: 'Session', setup: 'Programme', analytics: 'Progress', music: 'Music', chat: 'Chat', leaderboard: 'Leaderboard', events: 'Events', settings: 'Settings', backup: 'Backup' }[view.value]));
+
+        return { shellReady, view, chatUnread, menuOpen, drawerW, drawerX, drawerAnim, shellStyle, scrimStyle, onShellSettled, openMenu, closeMenu, toggleMenu, program, templates, appState, loading, navigate, onRefresh, onSessionDone, onSetupSaved, onGoSetup, viewLabel, appearance, accents: ACCENTS, setTheme, setAccent, showWelcome };
       },
       template: `
   <div>
@@ -2511,6 +3199,7 @@
       <p style="font-size:18px; font-weight:600; color:var(--text-secondary);">Loading Gymus…</p>
     </div>
 
+    <WelcomeTrailer v-if="showWelcome" @done="showWelcome = false" />
     <template v-else>
       <!-- ── Menu: under the shell; slide the shell right to see it ── -->
       <div class="menu-panel" :inert="!menuOpen" :style="{ '--drawer-w': drawerW + 'px', visibility: drawerX > 0 || drawerAnim ? 'visible' : 'hidden' }">
@@ -2524,6 +3213,22 @@
             </button>
             <button :class="['menu-item', view==='analytics' ? 'active':'']" @click="navigate('analytics')">
               <svg class="menu-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17l5-5 4 3 7-7"/><path d="M15 8h5v5"/></svg> Progress
+            </button>
+            <button :class="['menu-item', view==='music'     ? 'active':'']" @click="navigate('music')">
+              <svg class="menu-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg> Music
+            </button>
+            <button :class="['menu-item', view==='chat'      ? 'active':'']" @click="navigate('chat')">
+              <svg class="menu-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-3-.4-4.2-1.1L3 20l1.1-5.3A8.5 8.5 0 1 1 21 11.5z"/></svg> Chat
+              <span v-if="chatUnread > 0" class="menu-badge">{{ chatUnread > 99 ? '99+' : chatUnread }}</span>
+            </button>
+            <button :class="['menu-item', view==='leaderboard' ? 'active':'']" @click="navigate('leaderboard')">
+              <svg class="menu-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v6a5 5 0 0 1-10 0V4z"/><path d="M7 6H4a2 2 0 0 0 2 4h1M17 6h3a2 2 0 0 1-2 4h-1"/></svg> Leaderboard
+            </button>
+            <button :class="['menu-item', view==='events' ? 'active':'']" @click="navigate('events')">
+              <svg class="menu-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="16" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg> Events
+            </button>
+            <button :class="['menu-item', view==='settings' ? 'active':'']" @click="navigate('settings')">
+              <svg class="menu-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg> Settings
             </button>
           </nav>
           <div class="menu-foot">
@@ -2577,6 +3282,21 @@
             key="analytics"
             :templates="templates"
           />
+          <div v-else-if="view==='music'" key="music" class="main-content">
+            <MusicView @go-backup="navigate('backup')" />
+          </div>
+          <div v-else-if="view==='chat'" key="chat" class="main-content">
+            <ChatView @go-backup="navigate('backup')" />
+          </div>
+          <div v-else-if="view==='leaderboard'" key="leaderboard" class="main-content">
+            <LeaderboardView @go-backup="navigate('backup')" />
+          </div>
+          <div v-else-if="view==='events'" key="events" class="main-content">
+            <EventsView @go-backup="navigate('backup')" />
+          </div>
+          <div v-else-if="view==='settings'" key="settings" class="main-content">
+            <SettingsView @go-backup="navigate('backup')" @replay-welcome="showWelcome = true" />
+          </div>
           <div v-else-if="view==='backup'" key="backup" class="main-content">
             <ImportExportView :active-template-id="appState?.activeSessionLog?.templateId ?? null" />
           </div>

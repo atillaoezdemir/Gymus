@@ -6,6 +6,8 @@ import {
   addSessionLog, putSessionLog
 } from './db.js';
 import { DrumPicker, SetIndicator, useStopwatch, ValueWheel, vFooterSpace } from './components.js';
+import { weeklyTrainingStats, getLeaderboard, readLeaderboardJoined, trainingStreakWeeks, detectPRs, sendChatMessage } from './sync.js';
+import { buzz } from './appearance.js';
 
 const { ref, reactive, computed, watch, onMounted, onUnmounted, nextTick } = Vue;
 
@@ -178,20 +180,38 @@ export const PreSessionView = {
   directives: { footerSpace: vFooterSpace },
   setup(props) {
     const lastDate = ref(null);
+    const week = ref(null);
+    const rank = ref(null);
+    const streak = ref(0);
     onMounted(async () => {
       if (!props.tpl?.id) return;   // guard: null template means DB is in bad state
       const last = await getLastLogForTemplate(props.tpl.id);
       lastDate.value = last ? new Date(last.startedAt) : null;
+      const allLogs = await getAllLogs();
+      week.value = weeklyTrainingStats(allLogs);
+      streak.value = trainingStreakWeeks(allLogs);
+      if (readLeaderboardJoined()) {
+        try {
+          const board = await getLeaderboard(week.value.weekStart);
+          const i = board.rows.findIndex(r => r.user_id === board.userId);
+          if (i >= 0) rank.value = i + 1;
+        } catch { /* rank chip is optional */ }
+      }
     });
     const lastDateStr = computed(() => {
       if (!lastDate.value) return 'First time';
       return lastDate.value.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
     });
-    return { lastDateStr };
+    const weekTime = computed(() => {
+      if (!week.value) return '';
+      const h = Math.floor(week.value.minutes / 60), m = week.value.minutes % 60;
+      return h ? (m ? `${h}h ${m}m` : `${h}h`) : `${m}m`;
+    });
+    return { lastDateStr, week, weekTime, rank, streak };
   },
   template: `
     <div class="main-content" style="display:flex; flex-direction:column; justify-content:center; min-height:60vh;">
-      <div class="card" style="padding:32px 24px; margin-bottom:16px;">
+      <div class="card pre-card" style="padding:32px 24px; margin-bottom:16px;">
         <p class="text-xs text-secondary" style="font-weight:700; letter-spacing:1.5px; text-transform:uppercase; margin-bottom:8px;">
           Cycle {{ appState.currentCycleNumber }}
         </p>
@@ -201,6 +221,12 @@ export const PreSessionView = {
         <p class="text-sm text-secondary" style="margin-bottom:24px;">
           Last performed: <strong>{{ lastDateStr }}</strong>
         </p>
+        <div v-if="week" class="week-chips" style="margin:0 0 20px;">
+          <span class="week-chip">This week <b>{{ week.workouts }} workout{{ week.workouts === 1 ? '' : 's' }}</b></span>
+          <span class="week-chip"><b>{{ weekTime }}</b> trained</span>
+          <span v-if="rank" class="week-chip">Leaderboard <b>#{{ rank }}</b></span>
+          <span v-if="streak >= 2" class="week-chip">🔥 <b>{{ streak }}-week</b> streak</span>
+        </div>
         <div style="background:var(--bg-card-alt); border-radius:var(--radius-sm); padding:14px;">
           <p class="text-xs text-muted mb-2" style="font-weight:700; letter-spacing:1px; text-transform:uppercase;">Exercises</p>
           <div v-for="ex in tpl.exercises" :key="ex.id" class="flex items-center gap-2" style="padding:4px 0;">
@@ -360,6 +386,10 @@ export const ActiveSessionView = {
 
     // ── Timer helpers ──────────────────────────────────────────────────────────
     function tickSession() { sessionSecs.value = Math.floor((Date.now() - sessionStart - pausedMs) / 1000); }
+    const ringCircumference = 2 * Math.PI * 92;
+    const ringOffset = computed(() =>
+      ringCircumference * (1 - (phaseSecs.value % 60) / 60));
+
     function tickPhase() { phaseSecs.value = Math.floor((Date.now() - phaseStart) / 1000); }
     function resetPhase() {
       phaseStart = Date.now();
@@ -628,6 +658,7 @@ export const ActiveSessionView = {
     let breakStartedAt = 0;          // so a cancelled extra set gives the rest clock back
 
     async function onReady() {
+      buzz(10);
       // Break between sets of the same exercise belongs to the previous set
       const last = curSets.value[curSets.value.length - 1];
       const restMs = Math.round(phaseSecs.value * 1000);
@@ -640,6 +671,7 @@ export const ActiveSessionView = {
     }
 
     async function onDone() {
+      buzz([12, 40, 12]);
       lastSetDurationMs = Math.round(phaseSecs.value * 1000);
       phase.value = 'data-entry';
       resetPhase();
@@ -781,6 +813,7 @@ export const ActiveSessionView = {
         exerciseLogs: buildExerciseLogs()
       });
 
+      const prs = detectPRs(finalLog, await getAllLogs());
       if (sessionLog.value.id) {
         await putSessionLog({ ...finalLog, id: sessionLog.value.id });
       } else {
@@ -794,26 +827,65 @@ export const ActiveSessionView = {
       if (nextIdx >= count) { nextIdx = 0; nextCycle++; }
 
       await patchAppState({ activeSessionLog: null, currentSessionIndex: nextIdx, currentCycleNumber: nextCycle });
+      if (prs.length) {
+        newPRs.value = prs;
+        showPRs.value = true;
+        buzz([60, 40, 60]);
+        return; // session-done fires from the celebration screen
+      }
       emit('session-done');
     }
 
+    const newPRs = ref([]);
+    const showPRs = ref(false);
+    const prShared = ref(false);
+    async function sharePRs() {
+      const name = (() => { try { return localStorage.getItem('gymus-music-name') || ''; } catch { return ''; } })();
+      if (!name) return;
+      const lines = newPRs.value.map(pr => `${pr.name} ${pr.weight} kg (was ${pr.previous} kg)`);
+      try {
+        await sendChatMessage({ displayName: name, body: 'New PR! 🏆 ' + lines.join(', ') });
+        prShared.value = true;
+      } catch { /* chat optional */ }
+    }
+    function closePRs() { showPRs.value = false; emit('session-done'); }
+
     return {
       phase, exIdx, showExList, exercises, curEx, curSets, curSetNum, totalSets, progressGroups, stepNodes, stepLines, setTrack, trackReady, ICON_TICK, ICON_CHEVRON_DOWN,
-      sessionSecs, phaseSecs, fmtSecs, isWarmup,
+      sessionSecs, phaseSecs, fmtSecs, isWarmup, ringCircumference, ringOffset,
       drumMass, drumReps, drumRpe, prevSetData,
       notes, completedSets,
       showEndOverlay, nothingLogged, leaveEmpty, showNotesStep, evalPhase, evalNotes, AFTER_QUESTIONS, afterDone,
       onReady, onDone, onSkipSet, cancelExtraSet, extraSet, saveSet, backToSet, fmtLoad,
       pickerAnchor, pickerTop, picking, togglePicker, closePicker,
       goToExercise, askEndSession, startEval, saveAndFinish,
+      newPRs, showPRs, prShared, sharePRs, closePRs,
       getPrevSetForExercise, getPrevExLog, setRows, setRowsEl,
     };
   },
   template: `
   <div style="display:flex; flex-direction:column; height:100%;">
 
+    <!-- ── PR CELEBRATION ─────────────────────────────────────────────────── -->
+    <div v-if="showPRs" class="entry">
+      <div class="entry-body" style="align-items:center; text-align:center;">
+        <p style="font-size:56px; margin-bottom:8px;">🏆</p>
+        <h2 style="font-size:26px; font-weight:800; margin-bottom:12px;">New personal record!</h2>
+        <p v-for="pr in newPRs" :key="pr.exerciseId" class="text-base" style="line-height:1.6;">
+          <b>{{ pr.name }}</b>: {{ pr.weight }} kg
+          <span class="text-secondary">(was {{ pr.previous }} kg)</span>
+        </p>
+      </div>
+      <div class="footer-bar-spacer" v-footer-space></div>
+      <div class="footer-bar">
+        <button v-if="!prShared" class="btn btn-outline mb-2" @click="sharePRs">Share to chat</button>
+        <p v-else class="text-sm text-secondary mb-2" style="text-align:center;">Shared to chat 🎉</p>
+        <button class="btn btn-accent" @click="closePRs">Done</button>
+      </div>
+    </div>
+
     <!-- ── AFTER-SESSION CHECK-IN, THEN NOTES ─────────────────────────────── -->
-    <div v-if="evalPhase && showNotesStep" class="entry">
+    <div v-else-if="evalPhase && showNotesStep" class="entry">
       <div class="entry-body" style="align-items:stretch;">
         <div class="checkin-q">
           <span class="label">Notes</span>
@@ -907,7 +979,14 @@ export const ActiveSessionView = {
         <!-- The clock you're watching right now, with the session total under it -->
         <div class="hero-timer">
           <span class="label">{{ isWarmup ? 'Warm-up' : phase==='break' ? 'Rest' : 'Set' }}</span>
-          <span class="hero-time">{{ fmtSecs(phaseSecs) }}</span>
+          <div class="hero-ring-wrap">
+            <svg class="hero-ring" viewBox="0 0 196 196" aria-hidden="true">
+              <circle class="ring-track" cx="98" cy="98" r="92"></circle>
+              <circle class="ring-fill" cx="98" cy="98" r="92"
+                :stroke-dasharray="ringCircumference" :stroke-dashoffset="ringOffset"></circle>
+            </svg>
+            <span class="hero-time">{{ fmtSecs(phaseSecs) }}</span>
+          </div>
           <span class="hero-sub">Session {{ fmtSecs(sessionSecs) }}</span>
         </div>
 
