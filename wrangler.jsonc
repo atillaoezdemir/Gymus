@@ -33,10 +33,10 @@
     }
   ],
   "vars": {
-    // Filled in once the Access application exists:
-    // team domain, e.g. https://<team>.cloudflareaccess.com, and the application's AUD tag
-    "ACCESS_TEAM_DOMAIN": "",
-    "ACCESS_AUD": ""
+    // Cloudflare Access: the team domain and the AUD tag of the "gymus"
+    // self-hosted application that guards /api (not secrets)
+    "ACCESS_TEAM_DOMAIN": "https://gymus.cloudflareaccess.com",
+    "ACCESS_AUD": "558160a1f0aad64168490099596259f3cd120cc95b1a09e768c5cce8b6f6eab3"
     // ADMIN_EMAILS (comma-separated, may delete anyone's songs and events) is a
     // secret, so no e-mail lands in the repo: npx wrangler secret put ADMIN_EMAILS
   }
