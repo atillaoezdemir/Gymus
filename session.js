@@ -518,9 +518,10 @@ export const ActiveSessionView = {
         await persist();
       }
 
-      // Load note defaults from prev session
+      // Load note defaults from prev session. Only for exercises with no note
+      // yet: on resume an empty note was cleared on purpose and stays empty.
       for (const ex of exercises.value) {
-        if (!notes.value[ex.id]) {
+        if (notes.value[ex.id] === undefined) {
           const prevEl = getPrevExLog(ex.id);
           notes.value[ex.id] = prevEl?.note || '';
         }
