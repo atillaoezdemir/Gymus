@@ -64,7 +64,7 @@ const RestoreBackup = {
         await db.transaction('rw', TABLES.map(t => db[t]), async () => {
           for (const t of TABLES) {
             await db[t].clear();
-            if (data[t]?.length) await db[t].bulkAdd(data[t]);
+            if (data[t]?.length) await db[t].bulkAdd(JSON.parse(JSON.stringify(data[t])));
           }
         });
         location.reload();
