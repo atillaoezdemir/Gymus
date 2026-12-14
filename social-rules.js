@@ -61,3 +61,9 @@ export function validateLeaderboardRow(input = {}) {
   if (!(value.workouts >= 0 && value.workouts <= 50)) return { error: 'Bad workout count.' };
   return { value };
 }
+
+export function validateProfile(input = {}) {
+  const value = { displayName: trimTo(input.displayName, LIMITS.displayName) };
+  if (!value.displayName) return { error: 'Your name cannot be empty.' };
+  return { value };
+}

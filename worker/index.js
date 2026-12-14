@@ -9,7 +9,7 @@
 // Users are identified by a random id; e-mails never leave the server.
 
 import {
-  validateMusicPost, validateEvent, validateRsvp, validateLeaderboardRow,
+  validateMusicPost, validateEvent, validateRsvp, validateLeaderboardRow, validateProfile,
 } from '../social-rules.js';
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), {
@@ -81,10 +81,23 @@ async function verifyAccessJwt(token, env) {
   return claims;
 }
 
+// e-mail → user id. Ids never change, so a warm Worker answers from memory
+// and the database is read once per user per Worker instance; a new user
+// costs one write, once.
+const userIds = new Map();
+
 async function userFor(env, email) {
-  await env.DB.prepare('INSERT INTO users (id, email) VALUES (?, ?) ON CONFLICT (email) DO NOTHING')
-    .bind(crypto.randomUUID(), email).run();
-  return env.DB.prepare('SELECT id FROM users WHERE email = ?').bind(email).first('id');
+  if (userIds.has(email)) return userIds.get(email);
+  let id = await env.DB.prepare('SELECT id FROM users WHERE email = ?').bind(email).first('id');
+  if (!id) {
+    id = await env.DB.prepare(
+      `INSERT INTO users (id, email) VALUES (?, ?)
+       ON CONFLICT (email) DO UPDATE SET email = email RETURNING id`)
+      .bind(crypto.randomUUID(), email).first('id');
+  }
+  if (userIds.size > 1000) userIds.clear();
+  userIds.set(email, id);
+  return id;
 }
 
 const isAdmin = (env, email) => String(env.ADMIN_EMAILS || '')
@@ -114,7 +127,18 @@ async function handleApi(request, env, url) {
   const db = env.DB;
   let m;
 
-  if (path === '/api/me' && method === 'GET') return json({ userId: me, admin });
+  // Profile: the name and the leaderboard choice follow the user to every device
+  if (path === '/api/me' && method === 'GET') {
+    const row = await db.prepare('SELECT display_name, board_joined FROM users WHERE id = ?').bind(me).first();
+    return json({ userId: me, admin, displayName: row?.display_name || '', boardJoined: !!row?.board_joined });
+  }
+  if (path === '/api/me' && method === 'PUT') {
+    const { value, error } = validateProfile(await body());
+    if (error) return fail(400, error);
+    await db.prepare('UPDATE users SET display_name = ? WHERE id = ? AND display_name != ?')
+      .bind(value.displayName, me, value.displayName).run();
+    return json({ ok: true, displayName: value.displayName });
+  }
 
   // Music
   if (path === '/api/music' && method === 'GET') {
@@ -163,26 +187,30 @@ async function handleApi(request, env, url) {
     return json(row, 201);
   }
   if ((m = path.match(/^\/api\/events\/([\w-]+)$/)) && method === 'DELETE') {
-    const [, res] = await db.batch([
-      db.prepare('DELETE FROM event_rsvps WHERE event_id = (SELECT id FROM events WHERE id = ? AND (creator_id = ? OR ?))')
-        .bind(m[1], me, admin ? 1 : 0),
-      db.prepare('DELETE FROM events WHERE id = ? AND (creator_id = ? OR ?)').bind(m[1], me, admin ? 1 : 0),
-    ]);
+    // Its answers go with it (ON DELETE CASCADE)
+    const res = await db.prepare('DELETE FROM events WHERE id = ? AND (creator_id = ? OR ?)')
+      .bind(m[1], me, admin ? 1 : 0).run();
     return res.meta.changes ? json({ ok: true }) : fail(404, 'Not found or not yours.');
   }
   if ((m = path.match(/^\/api\/events\/([\w-]+)\/rsvp$/)) && method === 'PUT') {
     const { value, error } = validateRsvp(await body());
     if (error) return fail(400, error);
-    const exists = await db.prepare('SELECT 1 FROM events WHERE id = ?').bind(m[1]).first();
-    if (!exists) return fail(404, 'That event is gone.');
     if (value.status === null) {
       await db.prepare('DELETE FROM event_rsvps WHERE event_id = ? AND user_id = ?').bind(m[1], me).run();
-    } else {
-      await db.prepare(
-        `INSERT INTO event_rsvps (event_id, user_id, display_name, status, updated_at) VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT (event_id, user_id) DO UPDATE SET display_name = excluded.display_name,
-         status = excluded.status, updated_at = excluded.updated_at`)
-        .bind(m[1], me, value.displayName, value.status, now()).run();
+      return json({ ok: true });
+    }
+    // One statement: only for an event that still exists, and no write when
+    // the answer is the same as before
+    const res = await db.prepare(
+      `INSERT INTO event_rsvps (event_id, user_id, display_name, status, updated_at)
+       SELECT id, ?, ?, ?, ? FROM events WHERE id = ?
+       ON CONFLICT (event_id, user_id) DO UPDATE SET display_name = excluded.display_name,
+       status = excluded.status, updated_at = excluded.updated_at
+       WHERE event_rsvps.status != excluded.status OR event_rsvps.display_name != excluded.display_name`)
+      .bind(me, value.displayName, value.status, now(), m[1]).run();
+    if (!res.meta.changes) {
+      const exists = await db.prepare('SELECT 1 FROM events WHERE id = ?').bind(m[1]).first();
+      if (!exists) return fail(404, 'That event is gone.');
     }
     return json({ ok: true });
   }
@@ -199,16 +227,25 @@ async function handleApi(request, env, url) {
   if (path === '/api/leaderboard' && method === 'PUT') {
     const { value, error } = validateLeaderboardRow(await body());
     if (error) return fail(400, error);
-    await db.prepare(
-      `INSERT INTO leaderboard (user_id, week_start, display_name, minutes, workouts, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?)
-       ON CONFLICT (user_id, week_start) DO UPDATE SET display_name = excluded.display_name,
-       minutes = excluded.minutes, workouts = excluded.workouts, updated_at = excluded.updated_at`)
-      .bind(me, value.weekStart, value.displayName, value.minutes, value.workouts, now()).run();
+    // Unchanged numbers write nothing; joining is remembered on the user
+    await db.batch([
+      db.prepare(
+        `INSERT INTO leaderboard (user_id, week_start, display_name, minutes, workouts, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT (user_id, week_start) DO UPDATE SET display_name = excluded.display_name,
+         minutes = excluded.minutes, workouts = excluded.workouts, updated_at = excluded.updated_at
+         WHERE leaderboard.minutes != excluded.minutes OR leaderboard.workouts != excluded.workouts
+            OR leaderboard.display_name != excluded.display_name`)
+        .bind(me, value.weekStart, value.displayName, value.minutes, value.workouts, now()),
+      db.prepare('UPDATE users SET board_joined = 1 WHERE id = ? AND board_joined = 0').bind(me),
+    ]);
     return json({ ok: true });
   }
   if (path === '/api/leaderboard' && method === 'DELETE') {
-    await db.prepare('DELETE FROM leaderboard WHERE user_id = ?').bind(me).run();
+    await db.batch([
+      db.prepare('DELETE FROM leaderboard WHERE user_id = ?').bind(me),
+      db.prepare('UPDATE users SET board_joined = 0 WHERE id = ?').bind(me),
+    ]);
     return json({ ok: true });
   }
 

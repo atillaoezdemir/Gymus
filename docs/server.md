@@ -13,6 +13,11 @@ Music, Events and the Leaderboard are shared through a small Worker
   uses the server; anywhere else (GitHub Pages, `python3 -m http.server`) it
   keeps the shared views on the device.
 - Input rules live in `social-rules.js`, used by both the app and the Worker.
+- Each user's display name and leaderboard choice are stored on the server
+  (`users`), so a new device or an iPhone home-screen app (which has storage
+  of its own) picks them up. Lists are cached on the device and shown at once
+  while the fresh copy loads; offline they stay readable.
+- Admins (`ADMIN_EMAILS` secret) may delete anyone's songs and events.
 
 ## Local development
 

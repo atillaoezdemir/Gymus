@@ -5,66 +5,20 @@
 
 import { initials, avatarStyle } from './appearance.js';
 import {
-  getStatus, myUserId, signIn, readDisplayName, LIMITS,
-  listMusicPosts, createMusicPost, deleteMusicPost, validateMusicPost,
+  LIMITS, peekMusicPosts, listMusicPosts, createMusicPost, deleteMusicPost, validateMusicPost,
 } from './social.js';
+import { useSocial, STATUS_NOTE, shortDate } from './social-ui.js';
 
 const { ref, computed, onMounted } = Vue;
-
-// Connection state shared by Music, Events and the Leaderboard
-export function useSocialStatus() {
-  const status = ref(null);   // null while checking, then see getStatus()
-  const me = ref(null);
-  const ready = getStatus().then(s => { status.value = s; me.value = myUserId(); return s; });
-  // A request found the session expired
-  function onError(err) {
-    if (err?.signedOut) { status.value = 'signed-out'; return ''; }
-    return err?.message || 'Something went wrong.';
-  }
-  return { status, me, ready, onError, signIn };
-}
-
-// Shown at the top of every shared view
-export const STATUS_NOTE = `
-  <p v-if="status === 'local'" class="local-note">
-    Not connected to a server: what you add here stays on this device.
-  </p>
-  <p v-else-if="status === 'offline'" class="local-note">
-    You're offline. Shared songs, events and the leaderboard need a connection.
-  </p>
-  <div v-else-if="status === 'signed-out'" class="card mb-4">
-    <p class="card-title">Sign in</p>
-    <p class="text-sm text-secondary mb-4" style="line-height:1.45;">
-      Sign in with your e-mail to see what friends shared. Only invited people can get in.
-    </p>
-    <button class="btn btn-accent" @click="signIn">Sign in</button>
-  </div>`;
-
-// Ready to read and write the shared data
-export const canUse = status => status === 'local' || status === 'server';
-
-export const NAME_NEEDED = `
-  <div v-if="!displayName" class="card mb-4">
-    <p class="text-sm text-secondary mb-3" style="line-height:1.45;">Set the name others will see first.</p>
-    <button class="btn btn-outline" @click="$emit('go-settings')">Go to Settings</button>
-  </div>`;
-
-export function shortDate(iso, withWeekday = false) {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleString('en-GB', {
-    ...(withWeekday ? { weekday: 'short' } : {}),
-    day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
-  });
-}
 
 export const MusicView = {
   emits: ['go-settings'],
   setup() {
-    const { status, me, ready, onError, signIn } = useSocialStatus();
-    const displayName = readDisplayName();
-    const loading = ref(true);
-    const posts = ref([]);
+    const { social, canUse, signIn, onError, canDelete } = useSocial();
+    // The last list this phone saw, shown at once; the fresh one replaces it
+    const cached = peekMusicPosts();
+    const posts = ref(cached || []);
+    const loading = ref(!cached);
     const busy = ref(false);
     const error = ref('');
     const confirmingId = ref(null);
@@ -74,17 +28,15 @@ export const MusicView = {
     const canPost = computed(() => !busy.value && title.value.trim().length > 0);
 
     async function load() {
-      loading.value = true;
       error.value = '';
-      try {
-        if (canUse(await ready)) posts.value = await listMusicPosts();
-      } catch (err) { error.value = onError(err); }
+      try { posts.value = await listMusicPosts(); }
+      catch (err) { error.value = onError(err); }
       finally { loading.value = false; }
     }
 
     async function share() {
       const { value, error: invalid } = validateMusicPost({
-        displayName, title: title.value, artist: artist.value, link: link.value, note: note.value,
+        displayName: social.displayName, title: title.value, artist: artist.value, link: link.value, note: note.value,
       });
       if (invalid) { error.value = invalid; return; }
       busy.value = true;
@@ -94,6 +46,7 @@ export const MusicView = {
         posts.value = [post, ...posts.value];
         title.value = artist.value = link.value = note.value = '';
         showForm.value = false;
+        load();
       } catch (err) {
         error.value = onError(err);
       } finally {
@@ -108,6 +61,7 @@ export const MusicView = {
         await deleteMusicPost(post.id);
         posts.value = posts.value.filter(p => p.id !== post.id);
         confirmingId.value = null;
+        load();
       } catch (err) {
         error.value = onError(err);
       } finally {
@@ -118,7 +72,7 @@ export const MusicView = {
     onMounted(load);
 
     return {
-      status, signIn, canUse, displayName, me, loading, posts, busy, error, confirmingId, showForm,
+      social, canUse, signIn, canDelete, loading, posts, busy, error, confirmingId, showForm,
       title, artist, link, note, canPost, LIMITS,
       share, remove, shortDate, initials, avatarStyle,
     };
@@ -128,11 +82,8 @@ export const MusicView = {
       <p class="section-title">Music</p>
       <p class="text-sm text-secondary mb-4" style="line-height:1.45;">Songs to train to, with a word on why.</p>
       ${STATUS_NOTE}
-      <template v-if="canUse(status)">
-      ${NAME_NEEDED}
-      </template>
 
-      <template v-if="displayName && canUse(status)">
+      <template v-if="social.displayName && canUse(social.status)">
         <button v-if="!showForm" class="btn btn-outline mb-4" @click="showForm = true">Recommend a song</button>
         <div v-else class="card mb-4">
           <p class="card-title">Recommend a song</p>
@@ -150,7 +101,7 @@ export const MusicView = {
 
       <p v-if="error" class="text-sm text-danger mb-4">{{ error }}</p>
       <p v-if="loading" class="text-sm text-secondary">Loading…</p>
-      <p v-else-if="canUse(status) && !posts.length" class="text-sm text-secondary">No songs yet.</p>
+      <p v-else-if="!posts.length && social.status !== 'signed-out'" class="text-sm text-secondary">No songs yet.</p>
 
       <article v-for="post in posts" :key="post.id" class="card social-card">
         <div class="social-head">
@@ -165,7 +116,7 @@ export const MusicView = {
           <span class="text-xs text-muted">{{ post.displayName }} · {{ shortDate(post.createdAt) }}</span>
           <span class="social-actions">
             <a v-if="post.link" class="text-link text-sm" :href="post.link" target="_blank" rel="noopener noreferrer">Open ↗</a>
-            <button v-if="post.userId === me" class="text-link text-link--quiet text-sm" :class="{ 'text-danger': confirmingId === post.id }"
+            <button v-if="canDelete(post.userId) && canUse(social.status)" class="text-link text-link--quiet text-sm" :class="{ 'text-danger': confirmingId === post.id }"
               :disabled="busy" @click="remove(post)">{{ confirmingId === post.id ? 'Delete?' : 'Delete' }}</button>
           </span>
         </div>

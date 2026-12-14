@@ -3,23 +3,23 @@
 
 import { initials, avatarStyle } from './appearance.js';
 import {
-  readDisplayName, LIMITS,
-  listEvents, createEvent, deleteEvent, setRsvp, validateEvent,
+  LIMITS, peekEvents, listEvents, createEvent, deleteEvent, setRsvp, validateEvent,
 } from './social.js';
-import { useSocialStatus, STATUS_NOTE, NAME_NEEDED, canUse, shortDate } from './music.js';
+import { useSocial, STATUS_NOTE, shortDate } from './social-ui.js';
 
 const { ref, computed, onMounted } = Vue;
 
 export const EventsView = {
   emits: ['go-settings'],
   setup() {
-    const { status, me, ready, onError, signIn } = useSocialStatus();
-    const displayName = readDisplayName();
-    const loading = ref(true);
+    const { social, canUse, signIn, onError, canDelete } = useSocial();
+    // The last list this phone saw, shown at once; the fresh one replaces it
+    const cached = peekEvents();
+    const events = ref(cached?.events || []);
+    const rsvps = ref(cached?.rsvps || []);
+    const loading = ref(!cached);
     const busy = ref(false);
     const error = ref('');
-    const events = ref([]);
-    const rsvps = ref([]);
     const confirmingId = ref(null);
     const showForm = ref(false);
 
@@ -27,13 +27,11 @@ export const EventsView = {
     const canCreate = computed(() => !busy.value && title.value.trim() && date.value && time.value);
 
     const votes = (eventId, status) => rsvps.value.filter(r => r.eventId === eventId && r.status === status);
-    const myVote = eventId => rsvps.value.find(r => r.eventId === eventId && r.userId === me.value)?.status || null;
+    const myVote = eventId => rsvps.value.find(r => r.eventId === eventId && r.userId === social.userId)?.status || null;
 
     async function load() {
-      loading.value = true;
       error.value = '';
       try {
-        if (!canUse(await ready)) return;
         const result = await listEvents();
         events.value = result.events;
         rsvps.value = result.rsvps;
@@ -44,17 +42,17 @@ export const EventsView = {
       }
     }
 
-    async function run(fn, failMsg) {
+    async function run(fn) {
       busy.value = true;
       error.value = '';
       try { await fn(); await load(); }
-      catch (err) { error.value = onError(err) || ''; }
+      catch (err) { error.value = onError(err); }
       finally { busy.value = false; }
     }
 
     function create() {
       const { value, error: invalid } = validateEvent({
-        displayName, title: title.value, place: place.value,
+        displayName: social.displayName, title: title.value, place: place.value,
         startsAt: date.value && time.value ? new Date(`${date.value}T${time.value}`).toISOString() : '',
       });
       if (invalid) { error.value = invalid; return; }
@@ -62,24 +60,27 @@ export const EventsView = {
         await createEvent(value);
         title.value = place.value = date.value = time.value = '';
         showForm.value = false;
-      }, 'Could not create the event.');
+      });
     }
 
-    // Tapping your current answer again takes it back
+    // Tapping your current answer again takes it back. The button changes at
+    // once; the list from the server confirms it.
     function vote(eventId, status) {
       const next = myVote(eventId) === status ? null : status;
-      return run(() => setRsvp({ eventId, displayName, status: next }), 'Could not save your answer.');
+      rsvps.value = rsvps.value.filter(r => !(r.eventId === eventId && r.userId === social.userId));
+      if (next) rsvps.value.push({ eventId, userId: social.userId, displayName: social.displayName, status: next });
+      return run(() => setRsvp({ eventId, displayName: social.displayName, status: next }));
     }
 
     function remove(id) {
       if (confirmingId.value !== id) { confirmingId.value = id; return; }
-      return run(async () => { await deleteEvent(id); confirmingId.value = null; }, 'Could not delete the event.');
+      return run(async () => { await deleteEvent(id); confirmingId.value = null; });
     }
 
     onMounted(load);
 
     return {
-      status, signIn, canUse, displayName, me, loading, busy, error, events, confirmingId, showForm,
+      social, canUse, signIn, canDelete, loading, busy, error, events, confirmingId, showForm,
       title, place, date, time, canCreate, LIMITS,
       votes, myVote, create, vote, remove, shortDate, initials, avatarStyle,
     };
@@ -89,11 +90,8 @@ export const EventsView = {
       <p class="section-title">Events</p>
       <p class="text-sm text-secondary mb-4" style="line-height:1.45;">Plan a session together and see who's in.</p>
       ${STATUS_NOTE}
-      <template v-if="canUse(status)">
-      ${NAME_NEEDED}
-      </template>
 
-      <template v-if="displayName && canUse(status)">
+      <template v-if="social.displayName && canUse(social.status)">
         <button v-if="!showForm" class="btn btn-outline mb-4" @click="showForm = true">New event</button>
         <div v-else class="card mb-4">
           <p class="card-title">New event</p>
@@ -112,7 +110,7 @@ export const EventsView = {
 
       <p v-if="error" class="text-sm text-danger mb-4">{{ error }}</p>
       <p v-if="loading" class="text-sm text-secondary">Loading…</p>
-      <p v-else-if="canUse(status) && !events.length" class="text-sm text-secondary">No upcoming events.</p>
+      <p v-else-if="!events.length && social.status !== 'signed-out'" class="text-sm text-secondary">No upcoming events.</p>
 
       <article v-for="ev in events" :key="ev.id" class="card social-card">
         <div class="social-head">
@@ -122,7 +120,7 @@ export const EventsView = {
             <p class="text-sm text-secondary">{{ shortDate(ev.startsAt, true) }}<template v-if="ev.place"> · {{ ev.place }}</template></p>
           </div>
         </div>
-        <div v-if="displayName" class="seg seg--sm mt-3" style="margin-bottom:0;">
+        <div v-if="social.displayName && canUse(social.status)" class="seg seg--sm mt-3" style="margin-bottom:0;">
           <button :class="['seg-btn', myVote(ev.id) === 'going' && 'active']" :disabled="busy" @click="vote(ev.id, 'going')">
             Going · {{ votes(ev.id, 'going').length }}
           </button>
@@ -136,7 +134,7 @@ export const EventsView = {
         <div class="social-foot">
           <span class="text-xs text-muted">by {{ ev.displayName }}</span>
           <span class="social-actions">
-            <button v-if="ev.creatorId === me" class="text-link text-link--quiet text-sm" :class="{ 'text-danger': confirmingId === ev.id }"
+            <button v-if="canDelete(ev.creatorId) && canUse(social.status)" class="text-link text-link--quiet text-sm" :class="{ 'text-danger': confirmingId === ev.id }"
               :disabled="busy" @click="remove(ev.id)">{{ confirmingId === ev.id ? 'Delete?' : 'Delete' }}</button>
           </span>
         </div>

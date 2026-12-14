@@ -1,12 +1,13 @@
 // settings.js — Settings view (menu: "Settings").
 //
-// Appearance (theme + accent) and the name shown on Music, Events and the
-// Leaderboard. Both are per device.
+// Appearance (theme + accent, per device) and the name shown on Music, Events
+// and the Leaderboard (kept on the server when there is one, so every device
+// of yours shows it).
 
 import { ACCENTS, readAppearance, setAppearance, initials, avatarStyle } from './appearance.js';
-import { readDisplayName, saveDisplayName, LIMITS } from './social.js';
+import { social, ready, saveDisplayName, LIMITS } from './social.js';
 
-const { ref, computed } = Vue;
+const { ref, watch, onUnmounted } = Vue;
 
 export const SettingsView = {
   setup() {
@@ -14,12 +15,43 @@ export const SettingsView = {
     const setTheme = theme => { appearance.value = setAppearance({ theme }); };
     const setAccent = accent => { appearance.value = setAppearance({ accent }); };
 
-    const saved = ref(readDisplayName());
-    const name = ref(saved.value);
-    const nameChanged = computed(() => name.value.trim() !== saved.value);
-    function saveName() { saved.value = name.value = saveDisplayName(name.value); }
+    // The name saves itself: shortly after typing stops, on Enter and when
+    // leaving the field or the screen. No button to forget.
+    ready();
+    const name = ref(social.displayName);
+    const nameState = ref('');      // '' | 'saving' | 'saved' | error text
+    let editing = false, timer = 0;
+    // The server may know the name before this screen does
+    watch(() => social.displayName, v => { if (!editing) name.value = v; });
 
-    return { appearance, accents: ACCENTS, setTheme, setAccent, name, saved, nameChanged, saveName, initials, avatarStyle, LIMITS };
+    async function saveName() {
+      clearTimeout(timer);
+      const clean = name.value.trim();
+      if (!clean || clean === social.displayName) return;
+      nameState.value = 'saving';
+      try {
+        await saveDisplayName(clean);
+        nameState.value = 'saved';
+      } catch (err) {
+        nameState.value = err?.offline
+          ? 'Saved on this phone. It reaches the server next time you are online.'
+          : err?.signedOut ? 'Saved on this phone. Sign in to keep it on every device.'
+          : (err?.message || 'Could not save your name.');
+      }
+    }
+    function onNameInput() {
+      editing = true;
+      nameState.value = '';
+      clearTimeout(timer);
+      timer = setTimeout(saveName, 800);
+    }
+    function onNameBlur() { editing = false; saveName(); }
+    onUnmounted(saveName);
+
+    return {
+      appearance, accents: ACCENTS, setTheme, setAccent,
+      name, nameState, onNameInput, onNameBlur, saveName, initials, avatarStyle, LIMITS,
+    };
   },
   template: `
     <div class="main-content">
@@ -44,9 +76,12 @@ export const SettingsView = {
         <div class="flex items-center gap-3">
           <span v-if="name.trim()" class="avatar" :style="avatarStyle(name)">{{ initials(name) }}</span>
           <input class="input" type="text" autocomplete="nickname" :maxlength="LIMITS.displayName"
-            placeholder="Your name" v-model="name" @keyup.enter="saveName">
+            placeholder="Your name" v-model="name" @input="onNameInput" @blur="onNameBlur"
+            @keyup.enter="$event.target.blur()">
         </div>
-        <button v-if="nameChanged && name.trim()" class="btn btn-accent mt-3" @click="saveName">Save name</button>
+        <p v-if="nameState" class="text-xs mt-2" :class="nameState === 'saved' || nameState === 'saving' ? 'text-muted' : 'text-danger'">
+          {{ nameState === 'saving' ? 'Saving…' : nameState === 'saved' ? 'Saved' : nameState }}
+        </p>
       </div>
     </div>
   `,

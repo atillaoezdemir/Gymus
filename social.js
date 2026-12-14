@@ -1,5 +1,5 @@
 // social.js — data layer for the shared corners of Gymus: Music, Events and
-// the weekly Leaderboard. The views only talk to the functions exported here.
+// the weekly Leaderboard. The views only talk to what is exported here.
 //
 // Two backends with the same methods:
 // - server: the Gymus Worker (worker/index.js) on the same origin, behind
@@ -7,58 +7,81 @@
 // - local: this browser's localStorage, for static hosting and local
 //   development where there is no /api. Nothing is shared there.
 // Workout data (programmes, sessions) never goes through this module.
+//
+// `social` below is the reactive state the views read: connection status,
+// who you are, your name and whether you joined the leaderboard. On the
+// server the name and the leaderboard choice are stored per user, so they
+// survive a new phone, a new browser or an app added to the home screen
+// (which on iOS gets its own storage).
+//
+// Lists are cached on the device. Views show the cached copy at once and
+// swap in the fresh one when it arrives, and still have something to show
+// offline.
 
-import { LIMITS, validateMusicPost, validateEvent } from './social-rules.js';
+import { LIMITS, validateMusicPost, validateEvent, validateProfile } from './social-rules.js';
 export { LIMITS, validateMusicPost, validateEvent };
+
+const { reactive } = Vue;
 
 const LOCAL_KEY = 'gymus-social-local';
 const NAME_KEY = 'gymus-display-name';
 const DEVICE_KEY = 'gymus-device-id';
+const MODE_KEY = 'gymus-social-mode';     // 'server' | 'local', last seen
+const ME_KEY = 'gymus-social-me';         // { userId, admin } from the server
+const JOINED_KEY = 'gymus-leaderboard-joined';
+const PUBLISHED_KEY = 'gymus-leaderboard-published';
+const CACHE_PREFIX = 'gymus-cache:';
 
+const store = {
+  get(key) { try { return localStorage.getItem(key); } catch { return null; } },
+  set(key, value) { try { localStorage.setItem(key, value); } catch { /* private mode, full */ } },
+  remove(key) { try { localStorage.removeItem(key); } catch { /* ignore */ } },
+  json(key) { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; } },
+};
 
-// ── Profile (per device) ─────────────────────────────────────────────────────
+// status: null while unknown, then 'local' | 'server' | 'signed-out' | 'offline'
+export const social = reactive({
+  status: null,
+  userId: null,
+  admin: false,
+  displayName: store.get(NAME_KEY) || '',
+  joined: store.get(JOINED_KEY) === '1',
+});
 
-export function readDisplayName() {
-  try { return localStorage.getItem(NAME_KEY) || ''; } catch { return ''; }
-}
-
-export function saveDisplayName(name) {
-  const clean = String(name || '').trim().slice(0, LIMITS.displayName);
-  try { localStorage.setItem(NAME_KEY, clean); } catch { /* private mode */ }
-  return clean;
-}
+export const canUse = status => status === 'local' || status === 'server';
 
 function deviceId() {
-  try {
-    let id = localStorage.getItem(DEVICE_KEY);
-    if (!id) { id = crypto.randomUUID(); localStorage.setItem(DEVICE_KEY, id); }
-    return id;
-  } catch { return 'local'; }
+  let id = store.get(DEVICE_KEY);
+  if (!id) { id = crypto.randomUUID(); store.set(DEVICE_KEY, id); }
+  return id;
+}
+
+// ── Device cache of the last lists seen ──────────────────────────────────────
+
+const peek = key => store.json(CACHE_PREFIX + key);
+function remember(key, data) {
+  if (backend.kind === 'server') store.set(CACHE_PREFIX + key, JSON.stringify(data));
 }
 
 // ── Local backend ────────────────────────────────────────────────────────────
 
 function readLocal() {
-  try {
-    const d = JSON.parse(localStorage.getItem(LOCAL_KEY) || '{}');
-    return { music: d.music || [], events: d.events || [], rsvps: d.rsvps || [], board: d.board || [] };
-  } catch { return { music: [], events: [], rsvps: [], board: [] }; }
+  const d = store.json(LOCAL_KEY) || {};
+  return { music: d.music || [], events: d.events || [], rsvps: d.rsvps || [], board: d.board || [] };
 }
-
-function writeLocal(data) {
-  localStorage.setItem(LOCAL_KEY, JSON.stringify(data));
-}
+const writeLocal = data => store.set(LOCAL_KEY, JSON.stringify(data));
 
 const localBackend = {
   kind: 'local',
-  me() { return deviceId(); },
+
+  async saveProfile() { /* the name lives in localStorage already */ },
 
   async listMusicPosts() {
     return readLocal().music.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   },
   async createMusicPost(post) {
     const data = readLocal();
-    const row = { id: crypto.randomUUID(), userId: this.me(), createdAt: new Date().toISOString(), ...post };
+    const row = { id: crypto.randomUUID(), userId: deviceId(), createdAt: new Date().toISOString(), ...post };
     data.music.push(row);
     writeLocal(data);
     return row;
@@ -75,7 +98,7 @@ const localBackend = {
   },
   async createEvent(event) {
     const data = readLocal();
-    const row = { id: crypto.randomUUID(), creatorId: this.me(), createdAt: new Date().toISOString(), ...event };
+    const row = { id: crypto.randomUUID(), creatorId: deviceId(), createdAt: new Date().toISOString(), ...event };
     data.events.push(row);
     writeLocal(data);
     return row;
@@ -88,7 +111,7 @@ const localBackend = {
   },
   async setRsvp({ eventId, displayName, status }) {
     const data = readLocal();
-    const userId = this.me();
+    const userId = deviceId();
     data.rsvps = data.rsvps.filter(r => !(r.eventId === eventId && r.userId === userId));
     if (status) data.rsvps.push({ eventId, userId, displayName, status, updatedAt: new Date().toISOString() });
     writeLocal(data);
@@ -99,14 +122,14 @@ const localBackend = {
   },
   async publishLeaderboardRow({ displayName, weekStart, minutes, workouts }) {
     const data = readLocal();
-    const userId = this.me();
+    const userId = deviceId();
     data.board = data.board.filter(r => !(r.userId === userId && r.weekStart === weekStart));
     data.board.push({ userId, displayName, weekStart, minutes, workouts, updatedAt: new Date().toISOString() });
     writeLocal(data);
   },
   async leaveLeaderboard() {
     const data = readLocal();
-    const userId = this.me();
+    const userId = deviceId();
     data.board = data.board.filter(r => r.userId !== userId);
     writeLocal(data);
   },
@@ -116,6 +139,9 @@ const localBackend = {
 
 class SignedOutError extends Error {
   constructor() { super('Sign in to see what others shared.'); this.signedOut = true; }
+}
+class OfflineError extends Error {
+  constructor() { super("You're offline. Showing what this phone saw last."); this.offline = true; }
 }
 
 async function api(path, { method = 'GET', body } = {}) {
@@ -130,9 +156,14 @@ async function api(path, { method = 'GET', body } = {}) {
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch {
-    throw new Error("You're offline. Try again when you have a connection.");
+    if (social.status === 'server') social.status = 'offline';
+    throw new OfflineError();
   }
-  if (res.type === 'opaqueredirect' || res.status === 401 || res.status === 403) throw new SignedOutError();
+  if (res.type === 'opaqueredirect' || res.status === 401 || res.status === 403) {
+    social.status = 'signed-out';
+    throw new SignedOutError();
+  }
+  if (social.status === 'offline' || social.status === 'signed-out') social.status = 'server';
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || 'The server could not do that.');
   return data;
@@ -140,8 +171,8 @@ async function api(path, { method = 'GET', body } = {}) {
 
 const serverBackend = {
   kind: 'server',
-  userId: null,
-  me() { return this.userId; },
+
+  saveProfile: profile => api('/me', { method: 'PUT', body: profile }),
 
   async listMusicPosts() { return (await api('/music')).posts; },
   createMusicPost: post => api('/music', { method: 'POST', body: post }),
@@ -160,95 +191,176 @@ const serverBackend = {
 };
 
 // ── Which backend ────────────────────────────────────────────────────────────
-// Asked once per page load. 'server' and 'signed-out' mean the API exists;
-// anything that is not the API (404, an HTML page) means local.
+// A device that used the server before starts on it straight away (with the
+// identity it saw last) and checks /api/me in the background, so opening a
+// view costs one request, not two.
 
-const MODE_KEY = 'gymus-social-mode';
 let backend = localBackend;
-let status = null;
 
-async function detect() {
+function setName(name) {
+  social.displayName = name;
+  store.set(NAME_KEY, name);
+}
+function setJoined(joined) {
+  social.joined = joined;
+  if (joined) store.set(JOINED_KEY, '1'); else store.remove(JOINED_KEY);
+}
+
+function applyMe(me) {
+  backend = serverBackend;
+  social.userId = me.userId;
+  social.admin = !!me.admin;
+  social.status = 'server';
+  store.set(MODE_KEY, 'server');
+  store.set(ME_KEY, JSON.stringify({ userId: me.userId, admin: !!me.admin }));
+  // The server keeps the name; a name typed on this device before it knew
+  // the server is sent up once
+  if (me.displayName) setName(me.displayName);
+  else if (social.displayName) serverBackend.saveProfile({ displayName: social.displayName }).catch(() => { });
+  setJoined(!!me.boardJoined);
+}
+
+async function checkServer() {
+  let res;
   try {
-    const res = await fetch('/api/me', { redirect: 'manual', credentials: 'same-origin', headers: { Accept: 'application/json' } });
-    if (res.type === 'opaqueredirect' || res.status === 401 || res.status === 403) {
-      backend = serverBackend;
-      return 'signed-out';
-    }
-    const isJson = (res.headers.get('Content-Type') || '').includes('application/json');
-    if (res.ok && isJson) {
-      serverBackend.userId = (await res.json()).userId;
-      backend = serverBackend;
-      return 'server';
-    }
-    return 'local';
+    res = await fetch('/api/me', { redirect: 'manual', credentials: 'same-origin', headers: { Accept: 'application/json' } });
   } catch {
-    // Offline: keep to the backend this device used last time
-    if (localStorage.getItem(MODE_KEY) === 'server') { backend = serverBackend; return 'offline'; }
-    return 'local';
+    social.status = backend === serverBackend ? 'offline' : 'local';
+    return social.status;
   }
+  if (res.type === 'opaqueredirect' || res.status === 401 || res.status === 403) {
+    backend = serverBackend;
+    store.set(MODE_KEY, 'server');
+    social.status = 'signed-out';
+    return social.status;
+  }
+  const isJson = (res.headers.get('Content-Type') || '').includes('application/json');
+  if (res.ok && isJson) {
+    applyMe(await res.json());
+    return social.status;
+  }
+  backend = localBackend;
+  social.userId = deviceId();
+  social.admin = false;
+  store.set(MODE_KEY, 'local');
+  social.status = 'local';
+  return social.status;
 }
 
-// 'local' | 'server' | 'signed-out' | 'offline'
-export async function getStatus({ refresh = false } = {}) {
-  if (!status || refresh) {
-    status = detect().then(s => {
-      try { if (s !== 'offline') localStorage.setItem(MODE_KEY, s === 'local' ? 'local' : 'server'); } catch { /* ignore */ }
-      return s;
-    });
-  }
-  return status;
-}
+let readyPromise = null;
 
-export const myUserId = () => backend.me();
+// Resolves with the status once a backend is chosen
+export function ready() {
+  if (readyPromise) return readyPromise;
+  const me = store.json(ME_KEY);
+  if (store.get(MODE_KEY) === 'server' && me?.userId) {
+    backend = serverBackend;
+    social.userId = me.userId;
+    social.admin = !!me.admin;
+    social.status = 'server';
+    readyPromise = Promise.resolve('server');
+    checkServer();
+  } else {
+    readyPromise = checkServer();
+  }
+  return readyPromise;
+}
 
 // Goes through the Access sign-in page and comes back to the app
 export function signIn() {
   location.href = '/api/login?to=' + encodeURIComponent(location.pathname + location.search);
 }
 
-// Every call waits for the backend to be known
-const call = name => async (...args) => { await getStatus(); return backend[name](...args); };
+// ── Profile ──────────────────────────────────────────────────────────────────
 
-export const listMusicPosts = call('listMusicPosts');
-export const createMusicPost = call('createMusicPost');
-export const deleteMusicPost = call('deleteMusicPost');
+export const readDisplayName = () => social.displayName;
 
-export async function listEvents({ now = new Date() } = {}) {
-  await getStatus();
-  const { events, rsvps } = await backend.listEvents();
-  // Events stay listed until the end of the day they happen on
+// Saves on this device at once and on the server when there is one
+export async function saveDisplayName(name) {
+  const { value, error } = validateProfile({ displayName: name });
+  if (error) throw new Error(error);
+  setName(value.displayName);
+  await ready();
+  await backend.saveProfile(value);
+  return value.displayName;
+}
+
+// ── Music ────────────────────────────────────────────────────────────────────
+
+export const peekMusicPosts = () => peek('music');
+
+export async function listMusicPosts() {
+  await ready();
+  const posts = await backend.listMusicPosts();
+  remember('music', posts);
+  return posts;
+}
+export async function createMusicPost(post) { await ready(); return backend.createMusicPost(post); }
+export async function deleteMusicPost(id) { await ready(); return backend.deleteMusicPost(id); }
+
+// ── Events ───────────────────────────────────────────────────────────────────
+
+// Events stay listed until the end of the day they happen on
+function upcoming(raw, now = new Date()) {
+  if (!raw) return null;
   const cutoff = new Date(now);
   cutoff.setHours(0, 0, 0, 0);
-  const upcoming = events
+  const events = (raw.events || [])
     .filter(e => new Date(e.startsAt) >= cutoff)
     .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
-  return { events: upcoming, rsvps };
+  const ids = new Set(events.map(e => e.id));
+  return { events, rsvps: (raw.rsvps || []).filter(r => ids.has(r.eventId)) };
 }
-export const createEvent = call('createEvent');
-export const deleteEvent = call('deleteEvent');
-export const setRsvp = call('setRsvp');
 
-const JOINED_KEY = 'gymus-leaderboard-joined';
-export function isLeaderboardJoined() {
-  try { return localStorage.getItem(JOINED_KEY) === '1'; } catch { return false; }
+export const peekEvents = () => upcoming(peek('events'));
+
+export async function listEvents() {
+  await ready();
+  const raw = await backend.listEvents();
+  remember('events', raw);
+  return upcoming(raw);
 }
+export async function createEvent(event) { await ready(); return backend.createEvent(event); }
+export async function deleteEvent(id) { await ready(); return backend.deleteEvent(id); }
+export async function setRsvp(vote) { await ready(); return backend.setRsvp(vote); }
+
+// ── Leaderboard ──────────────────────────────────────────────────────────────
+
+const byTime = rows => rows.slice().sort((a, b) => b.minutes - a.minutes || b.workouts - a.workouts);
+
+export function peekLeaderboard(weekStart) {
+  const cached = peek('board');
+  return cached?.weekStart === weekStart ? cached.rows : null;
+}
+
 export async function getLeaderboard(weekStart) {
-  await getStatus();
-  const rows = await backend.getLeaderboard(weekStart);
-  return rows.slice().sort((a, b) => b.minutes - a.minutes || b.workouts - a.workouts);
+  await ready();
+  const rows = byTime(await backend.getLeaderboard(weekStart));
+  remember('board', { weekStart, rows });
+  return rows;
 }
+
 export async function joinLeaderboard(row) {
-  await getStatus();
+  await ready();
   await backend.publishLeaderboardRow(row);
-  try { localStorage.setItem(JOINED_KEY, '1'); } catch { /* ignore */ }
+  store.set(PUBLISHED_KEY, JSON.stringify(row));
+  setJoined(true);
 }
+
+// After a workout and when the board opens. Skipped when nothing changed
+// since the last time this device sent it.
 export async function publishLeaderboardRow(row) {
-  if (!isLeaderboardJoined()) return;
-  await getStatus();
+  await ready();
+  if (!social.joined || !canUse(social.status)) return;
+  const sent = JSON.stringify(row);
+  if (store.get(PUBLISHED_KEY) === sent) return;
   await backend.publishLeaderboardRow(row);
+  store.set(PUBLISHED_KEY, sent);
 }
+
 export async function leaveLeaderboard() {
-  await getStatus();
+  await ready();
   await backend.leaveLeaderboard();
-  try { localStorage.removeItem(JOINED_KEY); } catch { /* ignore */ }
+  store.remove(PUBLISHED_KEY);
+  setJoined(false);
 }
