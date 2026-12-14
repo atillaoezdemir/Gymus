@@ -1,0 +1,39 @@
+// Gymus on Cloudflare: the app's static files plus a small Worker for /api.
+//
+// Local:   npx wrangler d1 migrations apply gymus --local
+//          npx wrangler dev            → http://localhost:8787
+// The app and the API share one origin, so Cloudflare Access can guard /api/*
+// while the app itself (and every workout, which stays on the phone) stays open.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "gymus",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    // The repo root is the app; .assetsignore keeps everything else out
+    "directory": ".",
+    "binding": "ASSETS",
+    "run_worker_first": ["/", "/api/*"],
+    // Serve /index.html as is (no redirect to /): the installed app starts
+    // there, and the service worker must not cache a redirected response.
+    // The Worker answers "/" with index.html itself.
+    "html_handling": "none"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "gymus",
+      // Placeholder until the database is created in the account
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "worker/migrations"
+    }
+  ],
+  "vars": {
+    // Filled in once the Access application exists:
+    // team domain, e.g. https://<team>.cloudflareaccess.com, and the application's AUD tag
+    "ACCESS_TEAM_DOMAIN": "",
+    "ACCESS_AUD": "",
+    // Comma-separated e-mails that may delete anyone's songs and events
+    "ADMIN_EMAILS": ""
+  }
+}

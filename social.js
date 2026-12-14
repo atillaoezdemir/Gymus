@@ -1,18 +1,20 @@
 // social.js — data layer for the shared corners of Gymus: Music, Events and
-// the weekly Leaderboard.
+// the weekly Leaderboard. The views only talk to the functions exported here.
 //
-// The views only talk to the functions exported here. For now they run on a
-// LOCAL backend: everything stays in this browser's localStorage, so the
-// screens can be designed and tested before a server is chosen. Connecting a
-// server (e.g. a Cloudflare Worker + D1) later means writing a second backend
-// with the same methods and switching `backend` below; the views stay as they
-// are. Workout data (programmes, sessions) never goes through this module.
+// Two backends with the same methods:
+// - server: the Gymus Worker (worker/index.js) on the same origin, behind
+//   Cloudflare Access. Used whenever /api answers, i.e. on Cloudflare.
+// - local: this browser's localStorage, for static hosting and local
+//   development where there is no /api. Nothing is shared there.
+// Workout data (programmes, sessions) never goes through this module.
+
+import { LIMITS, validateMusicPost, validateEvent } from './social-rules.js';
+export { LIMITS, validateMusicPost, validateEvent };
 
 const LOCAL_KEY = 'gymus-social-local';
 const NAME_KEY = 'gymus-display-name';
 const DEVICE_KEY = 'gymus-device-id';
 
-export const LIMITS = { displayName: 40, title: 120, artist: 120, place: 120, link: 500, note: 500 };
 
 // ── Profile (per device) ─────────────────────────────────────────────────────
 
@@ -32,37 +34,6 @@ function deviceId() {
     if (!id) { id = crypto.randomUUID(); localStorage.setItem(DEVICE_KEY, id); }
     return id;
   } catch { return 'local'; }
-}
-
-// ── Validation (shared by every backend) ─────────────────────────────────────
-
-const trimTo = (v, max) => String(v ?? '').trim().slice(0, max);
-
-export function validateMusicPost(input = {}) {
-  const value = {
-    displayName: trimTo(input.displayName, LIMITS.displayName),
-    title: trimTo(input.title, LIMITS.title),
-    artist: trimTo(input.artist, LIMITS.artist),
-    link: trimTo(input.link, LIMITS.link),
-    note: trimTo(input.note, LIMITS.note),
-  };
-  if (!value.displayName) return { error: 'Set your name in Settings first.' };
-  if (!value.title) return { error: 'Add the song title.' };
-  if (value.link && !/^https?:\/\//i.test(value.link)) return { error: 'The link must start with http:// or https://.' };
-  return { value };
-}
-
-export function validateEvent(input = {}) {
-  const value = {
-    displayName: trimTo(input.displayName, LIMITS.displayName),
-    title: trimTo(input.title, LIMITS.title),
-    place: trimTo(input.place, LIMITS.place),
-    startsAt: input.startsAt,
-  };
-  if (!value.displayName) return { error: 'Set your name in Settings first.' };
-  if (!value.title) return { error: 'Give the event a name.' };
-  if (!value.startsAt || Number.isNaN(new Date(value.startsAt).getTime())) return { error: 'Pick a date and time.' };
-  return { value };
 }
 
 // ── Local backend ────────────────────────────────────────────────────────────
@@ -141,19 +112,109 @@ const localBackend = {
   },
 };
 
-// Swap here when a server backend exists.
-const backend = localBackend;
+// ── Server backend ───────────────────────────────────────────────────────────
 
-// ── Public API used by the views ─────────────────────────────────────────────
+class SignedOutError extends Error {
+  constructor() { super('Sign in to see what others shared.'); this.signedOut = true; }
+}
 
-export const isConnected = () => backend.kind !== 'local';
+async function api(path, { method = 'GET', body } = {}) {
+  let res;
+  try {
+    res = await fetch('/api' + path, {
+      method,
+      // Access answers an expired session with a redirect to its sign-in page
+      redirect: 'manual',
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new Error("You're offline. Try again when you have a connection.");
+  }
+  if (res.type === 'opaqueredirect' || res.status === 401 || res.status === 403) throw new SignedOutError();
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'The server could not do that.');
+  return data;
+}
+
+const serverBackend = {
+  kind: 'server',
+  userId: null,
+  me() { return this.userId; },
+
+  async listMusicPosts() { return (await api('/music')).posts; },
+  createMusicPost: post => api('/music', { method: 'POST', body: post }),
+  async deleteMusicPost(id) { await api('/music/' + encodeURIComponent(id), { method: 'DELETE' }); },
+
+  listEvents: () => api('/events'),
+  createEvent: event => api('/events', { method: 'POST', body: event }),
+  async deleteEvent(id) { await api('/events/' + encodeURIComponent(id), { method: 'DELETE' }); },
+  async setRsvp({ eventId, displayName, status }) {
+    await api(`/events/${encodeURIComponent(eventId)}/rsvp`, { method: 'PUT', body: { displayName, status } });
+  },
+
+  async getLeaderboard(weekStart) { return (await api('/leaderboard?week=' + weekStart)).rows; },
+  async publishLeaderboardRow(row) { await api('/leaderboard', { method: 'PUT', body: row }); },
+  async leaveLeaderboard() { await api('/leaderboard', { method: 'DELETE' }); },
+};
+
+// ── Which backend ────────────────────────────────────────────────────────────
+// Asked once per page load. 'server' and 'signed-out' mean the API exists;
+// anything that is not the API (404, an HTML page) means local.
+
+const MODE_KEY = 'gymus-social-mode';
+let backend = localBackend;
+let status = null;
+
+async function detect() {
+  try {
+    const res = await fetch('/api/me', { redirect: 'manual', credentials: 'same-origin', headers: { Accept: 'application/json' } });
+    if (res.type === 'opaqueredirect' || res.status === 401 || res.status === 403) {
+      backend = serverBackend;
+      return 'signed-out';
+    }
+    const isJson = (res.headers.get('Content-Type') || '').includes('application/json');
+    if (res.ok && isJson) {
+      serverBackend.userId = (await res.json()).userId;
+      backend = serverBackend;
+      return 'server';
+    }
+    return 'local';
+  } catch {
+    // Offline: keep to the backend this device used last time
+    if (localStorage.getItem(MODE_KEY) === 'server') { backend = serverBackend; return 'offline'; }
+    return 'local';
+  }
+}
+
+// 'local' | 'server' | 'signed-out' | 'offline'
+export async function getStatus({ refresh = false } = {}) {
+  if (!status || refresh) {
+    status = detect().then(s => {
+      try { if (s !== 'offline') localStorage.setItem(MODE_KEY, s === 'local' ? 'local' : 'server'); } catch { /* ignore */ }
+      return s;
+    });
+  }
+  return status;
+}
+
 export const myUserId = () => backend.me();
 
-export const listMusicPosts = () => backend.listMusicPosts();
-export const createMusicPost = post => backend.createMusicPost(post);
-export const deleteMusicPost = id => backend.deleteMusicPost(id);
+// Goes through the Access sign-in page and comes back to the app
+export function signIn() {
+  location.href = '/api/login?to=' + encodeURIComponent(location.pathname + location.search);
+}
+
+// Every call waits for the backend to be known
+const call = name => async (...args) => { await getStatus(); return backend[name](...args); };
+
+export const listMusicPosts = call('listMusicPosts');
+export const createMusicPost = call('createMusicPost');
+export const deleteMusicPost = call('deleteMusicPost');
 
 export async function listEvents({ now = new Date() } = {}) {
+  await getStatus();
   const { events, rsvps } = await backend.listEvents();
   // Events stay listed until the end of the day they happen on
   const cutoff = new Date(now);
@@ -163,26 +224,31 @@ export async function listEvents({ now = new Date() } = {}) {
     .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
   return { events: upcoming, rsvps };
 }
-export const createEvent = event => backend.createEvent(event);
-export const deleteEvent = id => backend.deleteEvent(id);
-export const setRsvp = vote => backend.setRsvp(vote);
+export const createEvent = call('createEvent');
+export const deleteEvent = call('deleteEvent');
+export const setRsvp = call('setRsvp');
 
 const JOINED_KEY = 'gymus-leaderboard-joined';
 export function isLeaderboardJoined() {
   try { return localStorage.getItem(JOINED_KEY) === '1'; } catch { return false; }
 }
 export async function getLeaderboard(weekStart) {
+  await getStatus();
   const rows = await backend.getLeaderboard(weekStart);
   return rows.slice().sort((a, b) => b.minutes - a.minutes || b.workouts - a.workouts);
 }
 export async function joinLeaderboard(row) {
+  await getStatus();
   await backend.publishLeaderboardRow(row);
   try { localStorage.setItem(JOINED_KEY, '1'); } catch { /* ignore */ }
 }
 export async function publishLeaderboardRow(row) {
-  if (isLeaderboardJoined()) await backend.publishLeaderboardRow(row);
+  if (!isLeaderboardJoined()) return;
+  await getStatus();
+  await backend.publishLeaderboardRow(row);
 }
 export async function leaveLeaderboard() {
+  await getStatus();
   await backend.leaveLeaderboard();
   try { localStorage.removeItem(JOINED_KEY); } catch { /* ignore */ }
 }

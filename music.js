@@ -1,21 +1,47 @@
 // music.js — Music view (menu: "Music"): songs for training, with a note.
 //
-// Shared with everyone once a server is connected (see social.js); until then
-// the board lives on this device only.
+// Shared with everyone through the server; without one (see social.js) the
+// board lives on this device only.
 
 import { initials, avatarStyle } from './appearance.js';
 import {
-  isConnected, myUserId, readDisplayName, LIMITS,
+  getStatus, myUserId, signIn, readDisplayName, LIMITS,
   listMusicPosts, createMusicPost, deleteMusicPost, validateMusicPost,
 } from './social.js';
 
 const { ref, computed, onMounted } = Vue;
 
-// Shown on every shared view while no server is connected
-export const LOCAL_NOTE = `
-  <p v-if="!connected" class="local-note">
-    Not connected to a server yet: what you add here stays on this device.
-  </p>`;
+// Connection state shared by Music, Events and the Leaderboard
+export function useSocialStatus() {
+  const status = ref(null);   // null while checking, then see getStatus()
+  const me = ref(null);
+  const ready = getStatus().then(s => { status.value = s; me.value = myUserId(); return s; });
+  // A request found the session expired
+  function onError(err) {
+    if (err?.signedOut) { status.value = 'signed-out'; return ''; }
+    return err?.message || 'Something went wrong.';
+  }
+  return { status, me, ready, onError, signIn };
+}
+
+// Shown at the top of every shared view
+export const STATUS_NOTE = `
+  <p v-if="status === 'local'" class="local-note">
+    Not connected to a server: what you add here stays on this device.
+  </p>
+  <p v-else-if="status === 'offline'" class="local-note">
+    You're offline. Shared songs, events and the leaderboard need a connection.
+  </p>
+  <div v-else-if="status === 'signed-out'" class="card mb-4">
+    <p class="card-title">Sign in</p>
+    <p class="text-sm text-secondary mb-4" style="line-height:1.45;">
+      Sign in with your e-mail to see what friends shared. Only invited people can get in.
+    </p>
+    <button class="btn btn-accent" @click="signIn">Sign in</button>
+  </div>`;
+
+// Ready to read and write the shared data
+export const canUse = status => status === 'local' || status === 'server';
 
 export const NAME_NEEDED = `
   <div v-if="!displayName" class="card mb-4">
@@ -35,9 +61,8 @@ export function shortDate(iso, withWeekday = false) {
 export const MusicView = {
   emits: ['go-settings'],
   setup() {
-    const connected = isConnected();
+    const { status, me, ready, onError, signIn } = useSocialStatus();
     const displayName = readDisplayName();
-    const me = myUserId();
     const loading = ref(true);
     const posts = ref([]);
     const busy = ref(false);
@@ -51,8 +76,9 @@ export const MusicView = {
     async function load() {
       loading.value = true;
       error.value = '';
-      try { posts.value = await listMusicPosts(); }
-      catch (err) { error.value = err.message || 'Could not load the songs.'; }
+      try {
+        if (canUse(await ready)) posts.value = await listMusicPosts();
+      } catch (err) { error.value = onError(err); }
       finally { loading.value = false; }
     }
 
@@ -69,7 +95,7 @@ export const MusicView = {
         title.value = artist.value = link.value = note.value = '';
         showForm.value = false;
       } catch (err) {
-        error.value = err.message || 'Could not share the song.';
+        error.value = onError(err);
       } finally {
         busy.value = false;
       }
@@ -83,7 +109,7 @@ export const MusicView = {
         posts.value = posts.value.filter(p => p.id !== post.id);
         confirmingId.value = null;
       } catch (err) {
-        error.value = err.message || 'Could not delete the song.';
+        error.value = onError(err);
       } finally {
         busy.value = false;
       }
@@ -92,7 +118,7 @@ export const MusicView = {
     onMounted(load);
 
     return {
-      connected, displayName, me, loading, posts, busy, error, confirmingId, showForm,
+      status, signIn, canUse, displayName, me, loading, posts, busy, error, confirmingId, showForm,
       title, artist, link, note, canPost, LIMITS,
       share, remove, shortDate, initials, avatarStyle,
     };
@@ -101,10 +127,12 @@ export const MusicView = {
     <div class="main-content">
       <p class="section-title">Music</p>
       <p class="text-sm text-secondary mb-4" style="line-height:1.45;">Songs to train to, with a word on why.</p>
-      ${LOCAL_NOTE}
+      ${STATUS_NOTE}
+      <template v-if="canUse(status)">
       ${NAME_NEEDED}
+      </template>
 
-      <template v-if="displayName">
+      <template v-if="displayName && canUse(status)">
         <button v-if="!showForm" class="btn btn-outline mb-4" @click="showForm = true">Recommend a song</button>
         <div v-else class="card mb-4">
           <p class="card-title">Recommend a song</p>
@@ -122,7 +150,7 @@ export const MusicView = {
 
       <p v-if="error" class="text-sm text-danger mb-4">{{ error }}</p>
       <p v-if="loading" class="text-sm text-secondary">Loading…</p>
-      <p v-else-if="!posts.length" class="text-sm text-secondary">No songs yet.</p>
+      <p v-else-if="canUse(status) && !posts.length" class="text-sm text-secondary">No songs yet.</p>
 
       <article v-for="post in posts" :key="post.id" class="card social-card">
         <div class="social-head">

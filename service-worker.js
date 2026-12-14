@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gym-v0.8.87';
+const CACHE_NAME = 'gym-v0.8.88';
 
 const ASSET_URLS = [
   'index.html',
@@ -13,6 +13,7 @@ const ASSET_URLS = [
   'appearance.js',
   'stats.js',
   'social.js',
+  'social-rules.js',
   'settings.js',
   'music.js',
   'events.js',
@@ -43,6 +44,9 @@ self.addEventListener('activate', event => {
 });
 
 self.addEventListener('fetch', event => {
+  // The API is live data behind a sign-in: never cache it, let the network answer
+  const url = new URL(event.request.url);
+  if (event.request.method !== 'GET' || (url.origin === location.origin && url.pathname.startsWith('/api/'))) return;
   event.respondWith(
     caches.match(event.request).then(cached => {
       if (cached) return cached;

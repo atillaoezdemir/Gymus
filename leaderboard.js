@@ -8,19 +8,18 @@ import { getAllLogs } from './db.js';
 import { initials, avatarStyle } from './appearance.js';
 import { weeklyTrainingStats, formatMinutes } from './stats.js';
 import {
-  isConnected, myUserId, readDisplayName,
+  readDisplayName,
   isLeaderboardJoined, getLeaderboard, joinLeaderboard, publishLeaderboardRow, leaveLeaderboard,
 } from './social.js';
-import { LOCAL_NOTE, NAME_NEEDED } from './music.js';
+import { useSocialStatus, STATUS_NOTE, NAME_NEEDED, canUse } from './music.js';
 
 const { ref, computed, onMounted } = Vue;
 
 export const LeaderboardView = {
   emits: ['go-settings'],
   setup() {
-    const connected = isConnected();
+    const { status, me, ready, onError, signIn } = useSocialStatus();
     const displayName = readDisplayName();
-    const me = myUserId();
     const loading = ref(true);
     const busy = ref(false);
     const error = ref('');
@@ -42,10 +41,11 @@ export const LeaderboardView = {
       error.value = '';
       try {
         mine.value = weeklyTrainingStats(await getAllLogs());
+        if (!canUse(await ready)) return;
         if (joined.value && displayName) await publishLeaderboardRow({ displayName, ...mine.value });
         rows.value = await getLeaderboard(mine.value.weekStart);
       } catch (err) {
-        error.value = err.message || 'Could not load the leaderboard.';
+        error.value = onError(err);
       } finally {
         loading.value = false;
       }
@@ -59,7 +59,7 @@ export const LeaderboardView = {
         joined.value = true;
         await load();
       } catch (err) {
-        error.value = err.message || 'Could not join the leaderboard.';
+        error.value = onError(err);
       } finally {
         busy.value = false;
       }
@@ -75,7 +75,7 @@ export const LeaderboardView = {
         confirmingLeave.value = false;
         await load();
       } catch (err) {
-        error.value = err.message || 'Could not leave the leaderboard.';
+        error.value = onError(err);
       } finally {
         busy.value = false;
       }
@@ -84,7 +84,7 @@ export const LeaderboardView = {
     onMounted(load);
 
     return {
-      connected, displayName, me, loading, busy, error, joined, rows, mine, weekLabel, confirmingLeave,
+      status, signIn, canUse, displayName, me, loading, busy, error, joined, rows, mine, weekLabel, confirmingLeave,
       join, leave, formatMinutes, initials, avatarStyle,
     };
   },
@@ -92,10 +92,12 @@ export const LeaderboardView = {
     <div class="main-content">
       <p class="section-title">Leaderboard</p>
       <p class="text-sm text-secondary mb-4" style="line-height:1.45;">Training time this week, {{ weekLabel }}.</p>
-      ${LOCAL_NOTE}
+      ${STATUS_NOTE}
+      <template v-if="canUse(status)">
       ${NAME_NEEDED}
+      </template>
 
-      <div v-if="displayName && !joined && !loading" class="card mb-4">
+      <div v-if="displayName && canUse(status) && !joined && !loading" class="card mb-4">
         <p class="card-title">Join the leaderboard</p>
         <p class="text-sm text-secondary mb-4" style="line-height:1.5;">
           Others will see <b>your name, your training time this week and how many workouts</b> you did.
@@ -107,7 +109,7 @@ export const LeaderboardView = {
 
       <p v-if="error" class="text-sm text-danger mb-4">{{ error }}</p>
       <p v-if="loading" class="text-sm text-secondary">Loading…</p>
-      <p v-else-if="!rows.length" class="text-sm text-secondary">Nobody on the board this week yet.</p>
+      <p v-else-if="canUse(status) && !rows.length" class="text-sm text-secondary">Nobody on the board this week yet.</p>
 
       <div v-if="rows.length" class="card board">
         <div v-for="(row, i) in rows" :key="row.userId" :class="['board-row', row.userId === me && 'own']">
@@ -121,7 +123,7 @@ export const LeaderboardView = {
         </div>
       </div>
 
-      <div v-if="joined" class="mt-6" style="text-align:center;">
+      <div v-if="joined && canUse(status)" class="mt-6" style="text-align:center;">
         <button class="text-link text-link--quiet text-sm" :class="{ 'text-danger': confirmingLeave }" :disabled="busy" @click="leave">
           {{ confirmingLeave ? 'Tap again to leave and remove your entry' : 'Leave the leaderboard' }}
         </button>

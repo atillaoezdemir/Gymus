@@ -1,0 +1,216 @@
+// worker/index.js — Gymus API on Cloudflare Workers + D1.
+//
+// Everything under /api is behind Cloudflare Access: Access signs every request
+// that reaches us with a JWT (Cf-Access-Jwt-Assertion). We verify it here as
+// well, so a request that somehow bypasses Access is still refused. All other
+// paths are the app's static files, served by the assets binding.
+//
+// Responses use the same shapes as the app's local backend (social.js).
+// Users are identified by a random id; e-mails never leave the server.
+
+import {
+  validateMusicPost, validateEvent, validateRsvp, validateLeaderboardRow,
+} from '../social-rules.js';
+
+const json = (data, status = 200) => new Response(JSON.stringify(data), {
+  status,
+  headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+});
+const fail = (status, error) => json({ error }, status);
+const now = () => new Date().toISOString();
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (url.pathname === '/') return env.ASSETS.fetch(new Request(new URL('/index.html', url), request));
+    if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
+    try {
+      return await handleApi(request, env, url);
+    } catch (err) {
+      console.error(err);
+      return fail(500, 'Something went wrong on the server.');
+    }
+  },
+};
+
+// ── Identity ─────────────────────────────────────────────────────────────────
+
+async function currentEmail(request, env) {
+  // Local development (.dev.vars): no Access in front of wrangler dev
+  if (env.DEV_USER_EMAIL) {
+    return (request.headers.get('X-Dev-User') || env.DEV_USER_EMAIL).toLowerCase();
+  }
+  if (!env.ACCESS_TEAM_DOMAIN || !env.ACCESS_AUD) throw new Error('Access is not configured');
+  const token = request.headers.get('Cf-Access-Jwt-Assertion');
+  if (!token) return null;
+  const claims = await verifyAccessJwt(token, env);
+  return claims?.email ? String(claims.email).toLowerCase() : null;
+}
+
+let certCache = { domain: '', keys: null, at: 0 };
+
+async function accessKeys(domain) {
+  if (certCache.domain === domain && certCache.keys && Date.now() - certCache.at < 3600_000) return certCache.keys;
+  const res = await fetch(`${domain}/cdn-cgi/access/certs`);
+  if (!res.ok) throw new Error('Could not load Access certificates');
+  const { keys } = await res.json();
+  certCache = { domain, keys, at: Date.now() };
+  return keys;
+}
+
+const b64urlBytes = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+const b64urlJson = s => JSON.parse(new TextDecoder().decode(b64urlBytes(s)));
+
+async function verifyAccessJwt(token, env) {
+  const domain = env.ACCESS_TEAM_DOMAIN.replace(/\/+$/, '');
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  const [h, p, sig] = parts;
+  const header = b64urlJson(h);
+  if (header.alg !== 'RS256') return null;
+  const jwk = (await accessKeys(domain)).find(k => k.kid === header.kid);
+  if (!jwk) { certCache.keys = null; return null; }   // keys rotated: refetch next time
+  const key = await crypto.subtle.importKey('jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
+  const ok = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, b64urlBytes(sig), new TextEncoder().encode(`${h}.${p}`));
+  if (!ok) return null;
+  const claims = b64urlJson(p);
+  const t = Date.now() / 1000;
+  const aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
+  if (claims.iss !== domain || !aud.includes(env.ACCESS_AUD)) return null;
+  if (!(claims.exp > t) || (claims.nbf && claims.nbf > t + 60)) return null;
+  return claims;
+}
+
+async function userFor(env, email) {
+  await env.DB.prepare('INSERT INTO users (id, email) VALUES (?, ?) ON CONFLICT (email) DO NOTHING')
+    .bind(crypto.randomUUID(), email).run();
+  return env.DB.prepare('SELECT id FROM users WHERE email = ?').bind(email).first('id');
+}
+
+const isAdmin = (env, email) => String(env.ADMIN_EMAILS || '')
+  .split(',').map(s => s.trim().toLowerCase()).filter(Boolean).includes(email);
+
+// ── Routes ───────────────────────────────────────────────────────────────────
+
+async function handleApi(request, env, url) {
+  const method = request.method;
+  const path = url.pathname.replace(/\/+$/, '');
+
+  // Opened in the browser (not fetched) to go through the Access sign-in and
+  // come back to the app
+  if (path === '/api/login' && method === 'GET') {
+    const back = url.searchParams.get('to') || '/';
+    return Response.redirect(new URL(back.startsWith('/') && !back.startsWith('//') ? back : '/', url.origin).href, 302);
+  }
+
+  const email = await currentEmail(request, env);
+  if (!email) return fail(401, 'Sign in first.');
+  const me = await userFor(env, email);
+  const admin = isAdmin(env, email);
+
+  const body = async () => {
+    try { return await request.json(); } catch { return {}; }
+  };
+  const db = env.DB;
+  let m;
+
+  if (path === '/api/me' && method === 'GET') return json({ userId: me, admin });
+
+  // Music
+  if (path === '/api/music' && method === 'GET') {
+    const { results } = await db.prepare(
+      `SELECT id, user_id AS userId, display_name AS displayName, title, artist, link, note, created_at AS createdAt
+       FROM music_posts ORDER BY created_at DESC LIMIT 200`).all();
+    return json({ posts: results });
+  }
+  if (path === '/api/music' && method === 'POST') {
+    const { value, error } = validateMusicPost(await body());
+    if (error) return fail(400, error);
+    const row = { id: crypto.randomUUID(), userId: me, createdAt: now(), ...value };
+    await db.prepare(
+      `INSERT INTO music_posts (id, user_id, display_name, title, artist, link, note, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+      .bind(row.id, me, row.displayName, row.title, row.artist, row.link, row.note, row.createdAt).run();
+    return json(row, 201);
+  }
+  if ((m = path.match(/^\/api\/music\/([\w-]+)$/)) && method === 'DELETE') {
+    const res = await db.prepare('DELETE FROM music_posts WHERE id = ? AND (user_id = ? OR ?)')
+      .bind(m[1], me, admin ? 1 : 0).run();
+    return res.meta.changes ? json({ ok: true }) : fail(404, 'Not found or not yours.');
+  }
+
+  // Events (kept two days after they start; the app hides them sooner)
+  if (path === '/api/events' && method === 'GET') {
+    const since = new Date(Date.now() - 2 * 86400_000).toISOString();
+    const [events, rsvps] = await db.batch([
+      db.prepare(`SELECT id, creator_id AS creatorId, display_name AS displayName, title, place,
+                  starts_at AS startsAt, created_at AS createdAt
+                  FROM events WHERE starts_at >= ? ORDER BY starts_at LIMIT 100`).bind(since),
+      db.prepare(`SELECT r.event_id AS eventId, r.user_id AS userId, r.display_name AS displayName, r.status
+                  FROM event_rsvps r JOIN events e ON e.id = r.event_id
+                  WHERE e.starts_at >= ? ORDER BY r.updated_at`).bind(since),
+    ]);
+    return json({ events: events.results, rsvps: rsvps.results });
+  }
+  if (path === '/api/events' && method === 'POST') {
+    const { value, error } = validateEvent(await body());
+    if (error) return fail(400, error);
+    const row = { id: crypto.randomUUID(), creatorId: me, createdAt: now(), ...value };
+    await db.prepare(
+      `INSERT INTO events (id, creator_id, display_name, title, place, starts_at, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`)
+      .bind(row.id, me, row.displayName, row.title, row.place, row.startsAt, row.createdAt).run();
+    return json(row, 201);
+  }
+  if ((m = path.match(/^\/api\/events\/([\w-]+)$/)) && method === 'DELETE') {
+    const [, res] = await db.batch([
+      db.prepare('DELETE FROM event_rsvps WHERE event_id = (SELECT id FROM events WHERE id = ? AND (creator_id = ? OR ?))')
+        .bind(m[1], me, admin ? 1 : 0),
+      db.prepare('DELETE FROM events WHERE id = ? AND (creator_id = ? OR ?)').bind(m[1], me, admin ? 1 : 0),
+    ]);
+    return res.meta.changes ? json({ ok: true }) : fail(404, 'Not found or not yours.');
+  }
+  if ((m = path.match(/^\/api\/events\/([\w-]+)\/rsvp$/)) && method === 'PUT') {
+    const { value, error } = validateRsvp(await body());
+    if (error) return fail(400, error);
+    const exists = await db.prepare('SELECT 1 FROM events WHERE id = ?').bind(m[1]).first();
+    if (!exists) return fail(404, 'That event is gone.');
+    if (value.status === null) {
+      await db.prepare('DELETE FROM event_rsvps WHERE event_id = ? AND user_id = ?').bind(m[1], me).run();
+    } else {
+      await db.prepare(
+        `INSERT INTO event_rsvps (event_id, user_id, display_name, status, updated_at) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (event_id, user_id) DO UPDATE SET display_name = excluded.display_name,
+         status = excluded.status, updated_at = excluded.updated_at`)
+        .bind(m[1], me, value.displayName, value.status, now()).run();
+    }
+    return json({ ok: true });
+  }
+
+  // Leaderboard
+  if (path === '/api/leaderboard' && method === 'GET') {
+    const week = url.searchParams.get('week') || '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(week)) return fail(400, 'Bad week.');
+    const { results } = await db.prepare(
+      `SELECT user_id AS userId, display_name AS displayName, week_start AS weekStart, minutes, workouts
+       FROM leaderboard WHERE week_start = ? ORDER BY minutes DESC, workouts DESC LIMIT 100`).bind(week).all();
+    return json({ rows: results });
+  }
+  if (path === '/api/leaderboard' && method === 'PUT') {
+    const { value, error } = validateLeaderboardRow(await body());
+    if (error) return fail(400, error);
+    await db.prepare(
+      `INSERT INTO leaderboard (user_id, week_start, display_name, minutes, workouts, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT (user_id, week_start) DO UPDATE SET display_name = excluded.display_name,
+       minutes = excluded.minutes, workouts = excluded.workouts, updated_at = excluded.updated_at`)
+      .bind(me, value.weekStart, value.displayName, value.minutes, value.workouts, now()).run();
+    return json({ ok: true });
+  }
+  if (path === '/api/leaderboard' && method === 'DELETE') {
+    await db.prepare('DELETE FROM leaderboard WHERE user_id = ?').bind(me).run();
+    return json({ ok: true });
+  }
+
+  return fail(404, 'Unknown API route.');
+}

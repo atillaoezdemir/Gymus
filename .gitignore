@@ -45,3 +45,7 @@ lerna-debug.log*
 .Trashes
 ehthumbs.db
 Thumbs.db
+
+# Wrangler (local D1 state, dev-only secrets)
+.wrangler/
+.dev.vars

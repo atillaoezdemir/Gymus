@@ -3,19 +3,18 @@
 
 import { initials, avatarStyle } from './appearance.js';
 import {
-  isConnected, myUserId, readDisplayName, LIMITS,
+  readDisplayName, LIMITS,
   listEvents, createEvent, deleteEvent, setRsvp, validateEvent,
 } from './social.js';
-import { LOCAL_NOTE, NAME_NEEDED, shortDate } from './music.js';
+import { useSocialStatus, STATUS_NOTE, NAME_NEEDED, canUse, shortDate } from './music.js';
 
 const { ref, computed, onMounted } = Vue;
 
 export const EventsView = {
   emits: ['go-settings'],
   setup() {
-    const connected = isConnected();
+    const { status, me, ready, onError, signIn } = useSocialStatus();
     const displayName = readDisplayName();
-    const me = myUserId();
     const loading = ref(true);
     const busy = ref(false);
     const error = ref('');
@@ -28,17 +27,18 @@ export const EventsView = {
     const canCreate = computed(() => !busy.value && title.value.trim() && date.value && time.value);
 
     const votes = (eventId, status) => rsvps.value.filter(r => r.eventId === eventId && r.status === status);
-    const myVote = eventId => rsvps.value.find(r => r.eventId === eventId && r.userId === me)?.status || null;
+    const myVote = eventId => rsvps.value.find(r => r.eventId === eventId && r.userId === me.value)?.status || null;
 
     async function load() {
       loading.value = true;
       error.value = '';
       try {
+        if (!canUse(await ready)) return;
         const result = await listEvents();
         events.value = result.events;
         rsvps.value = result.rsvps;
       } catch (err) {
-        error.value = err.message || 'Could not load events.';
+        error.value = onError(err);
       } finally {
         loading.value = false;
       }
@@ -48,7 +48,7 @@ export const EventsView = {
       busy.value = true;
       error.value = '';
       try { await fn(); await load(); }
-      catch (err) { error.value = err.message || failMsg; }
+      catch (err) { error.value = onError(err) || ''; }
       finally { busy.value = false; }
     }
 
@@ -79,7 +79,7 @@ export const EventsView = {
     onMounted(load);
 
     return {
-      connected, displayName, me, loading, busy, error, events, confirmingId, showForm,
+      status, signIn, canUse, displayName, me, loading, busy, error, events, confirmingId, showForm,
       title, place, date, time, canCreate, LIMITS,
       votes, myVote, create, vote, remove, shortDate, initials, avatarStyle,
     };
@@ -88,10 +88,12 @@ export const EventsView = {
     <div class="main-content">
       <p class="section-title">Events</p>
       <p class="text-sm text-secondary mb-4" style="line-height:1.45;">Plan a session together and see who's in.</p>
-      ${LOCAL_NOTE}
+      ${STATUS_NOTE}
+      <template v-if="canUse(status)">
       ${NAME_NEEDED}
+      </template>
 
-      <template v-if="displayName">
+      <template v-if="displayName && canUse(status)">
         <button v-if="!showForm" class="btn btn-outline mb-4" @click="showForm = true">New event</button>
         <div v-else class="card mb-4">
           <p class="card-title">New event</p>
@@ -110,7 +112,7 @@ export const EventsView = {
 
       <p v-if="error" class="text-sm text-danger mb-4">{{ error }}</p>
       <p v-if="loading" class="text-sm text-secondary">Loading…</p>
-      <p v-else-if="!events.length" class="text-sm text-secondary">No upcoming events.</p>
+      <p v-else-if="canUse(status) && !events.length" class="text-sm text-secondary">No upcoming events.</p>
 
       <article v-for="ev in events" :key="ev.id" class="card social-card">
         <div class="social-head">

@@ -1,0 +1,11 @@
+# Only the app's own files are served; nothing else in the repo is uploaded
+.*
+worker/
+docs/
+gymus/
+gymus.md
+README.md
+wrangler.jsonc
+node_modules/
+*.sql
+*.mjs
