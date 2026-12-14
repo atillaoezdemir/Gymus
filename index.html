@@ -9,6 +9,19 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Gymus">
   <meta name="description" content="Personal gym session tracker — offline and private.">
+  <meta name="theme-color" content="#FAF9F6">
+  <script>
+    // Apply the saved appearance before first paint (kept in sync by appearance.js)
+    try {
+      var saved = JSON.parse(localStorage.getItem('gymus-appearance') || '{}');
+      var theme = saved.theme === 'dark' || saved.theme === 'light' ? saved.theme
+        : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      document.documentElement.dataset.theme = theme;
+      document.documentElement.dataset.accent = saved.accent || 'sage';
+      document.documentElement.style.colorScheme = theme;
+      document.querySelector('meta[name="theme-color"]').setAttribute('content', theme === 'dark' ? '#171512' : '#FAF9F6');
+    } catch (e) { /* defaults are fine */ }
+  </script>
   <title>Gymus</title>
   <link rel="icon"
     href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏋️</text></svg>">
@@ -67,6 +80,37 @@
       --space-5: 24px;
       --space-6: 32px;
     }
+
+    /* Accent colours (Settings → Appearance); sage is the default above */
+    html[data-accent="ocean"]      { --accent: #5B84AE; --accent-dark: #3E648C; }
+    html[data-accent="terracotta"] { --accent: #C07856; --accent-dark: #9E5C3D; }
+    html[data-accent="violet"]     { --accent: #8B7BB8; --accent-dark: #6C5A9E; }
+
+    /* Dark theme: the same warm neutrals, inverted */
+    html[data-theme="dark"] {
+      --bg: #171512;
+      --bg-card: #211E1A;
+      --bg-card-alt: #2B2721;
+      --text-primary: #F0EBE3;
+      --text-secondary: #A79E93;
+      --text-muted: #6E675E;
+      --accent: #93B189;
+      --accent-dark: #A9C4A0;
+      --accent-warm: #BFA27E;
+      --danger: #D08A7D;
+      --danger-light: #3A2723;
+      --border: #332E27;
+      --border-strong: #453E34;
+      --shadow-sm: 0 1px 4px rgba(0, 0, 0, 0.35);
+      --shadow: 0 3px 14px rgba(0, 0, 0, 0.45);
+      --shadow-lg: 0 10px 40px rgba(0, 0, 0, 0.6);
+    }
+
+    html[data-theme="dark"][data-accent="ocean"]      { --accent: #7FA6C9; --accent-dark: #9DBCD8; }
+    html[data-theme="dark"][data-accent="terracotta"] { --accent: #D2926F; --accent-dark: #DFA98C; }
+    html[data-theme="dark"][data-accent="violet"]     { --accent: #A894CC; --accent-dark: #BCAAD9; }
+
+    html[data-theme="dark"] .note-area { background: #2A2618; border-color: #4A4228; }
 
     *,
     *::before,
@@ -1907,6 +1951,164 @@
       cursor: pointer;
     }
 
+    /* ── Settings ── */
+    .card-title {
+      font-size: 16px;
+      font-weight: 700;
+      margin-bottom: 12px;
+    }
+
+    .accent-row {
+      display: flex;
+      gap: 12px;
+    }
+
+    .accent-dot {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      border: 2px solid var(--bg-card);
+      cursor: pointer;
+    }
+
+    .accent-dot.active {
+      box-shadow: 0 0 0 2px var(--text-primary);
+    }
+
+    /* ── Avatars: hue comes from the name (appearance.js) ── */
+    .avatar {
+      flex-shrink: 0;
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.3px;
+      background: hsl(var(--avatar-hue, 30) 45% 86%);
+      color: hsl(var(--avatar-hue, 30) 40% 32%);
+    }
+
+    html[data-theme="dark"] .avatar {
+      background: hsl(var(--avatar-hue, 30) 25% 26%);
+      color: hsl(var(--avatar-hue, 30) 45% 80%);
+    }
+
+    /* ── Music, Events, Leaderboard ── */
+    .local-note {
+      font-size: 13px;
+      line-height: 1.45;
+      color: var(--text-secondary);
+      background: var(--bg-card-alt);
+      border-radius: var(--radius-sm);
+      padding: 10px 14px;
+      margin-bottom: 16px;
+    }
+
+    .social-card {
+      margin-bottom: 12px;
+    }
+
+    .social-head {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+    }
+
+    .social-title {
+      font-size: 17px;
+      font-weight: 700;
+      line-height: 1.3;
+      overflow-wrap: anywhere;
+    }
+
+    .social-note {
+      margin-top: 10px;
+      font-size: 15px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    .social-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    .social-actions {
+      display: flex;
+      gap: 16px;
+    }
+
+    .social-actions .text-link {
+      display: inline;
+      padding: 4px 0;
+      text-decoration: none;
+    }
+
+    /* Destructive links stay quiet until they ask for confirmation */
+    .text-link--quiet { color: var(--text-secondary); }
+    .text-link.text-danger { color: var(--danger); }
+    button.text-link { margin: 0 auto; }
+
+    .board {
+      padding: 6px 0;
+    }
+
+    .board-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 18px;
+    }
+
+    .board-row + .board-row {
+      border-top: 1px solid var(--border);
+    }
+
+    .board-row.own .board-name {
+      font-weight: 700;
+    }
+
+    .board-rank {
+      flex-shrink: 0;
+      width: 18px;
+      text-align: center;
+      font-weight: 800;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .board-rank.first {
+      color: var(--accent-dark);
+    }
+
+    .board-name {
+      flex: 1;
+      min-width: 0;
+      font-size: 16px;
+      overflow-wrap: anywhere;
+    }
+
+    .board-name small {
+      display: block;
+      font-size: 12px;
+      font-weight: 400;
+      color: var(--text-secondary);
+    }
+
+    .board-time {
+      flex-shrink: 0;
+      font-size: 17px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+
     /* ── Transitions ── */
     .fade-enter-active,
     .fade-leave-active {
@@ -2354,13 +2556,21 @@
     import { SetupView, ImportExportView } from './setup.js';
     import { SessionView } from './session.js';
     import { AnalyticsView } from './analytics.js';
+    import { SettingsView } from './settings.js';
+    import { MusicView } from './music.js';
+    import { EventsView } from './events.js';
+    import { LeaderboardView } from './leaderboard.js';
+    import { readDisplayName, publishLeaderboardRow } from './social.js';
+    import { weeklyTrainingStats } from './stats.js';
+    import { getAllLogs } from './db.js';
+    import './appearance.js';
 
     const { createApp, ref, reactive, computed, onMounted, nextTick } = Vue;
 
     const App = {
-      components: { SetupView, SessionView, AnalyticsView, ImportExportView, DrumPicker, SetIndicator },
+      components: { SetupView, SessionView, AnalyticsView, ImportExportView, SettingsView, MusicView, EventsView, LeaderboardView, DrumPicker, SetIndicator },
       setup() {
-        const view = ref('session');   // 'session' | 'setup' | 'analytics' | 'backup'
+        const view = ref('session');   // 'session' | 'setup' | 'analytics' | 'leaderboard' | 'events' | 'music' | 'settings' | 'backup'
         // ── Push menu (drawer) ──
         const drawerW = ref(Math.min(280, Math.round(window.innerWidth * 0.8)));
         const drawerX = ref(0);        // px the shell is pushed right
@@ -2495,11 +2705,16 @@
         async function navigate(v) { closeMenu(); await loadData(); view.value = v; }
 
         async function onRefresh() { await loadData(); }
-        async function onSessionDone() { await loadData(); }
+        async function onSessionDone() {
+          await loadData();
+          // Keep a joined leaderboard entry current; never block on it
+          const displayName = readDisplayName();
+          if (displayName) getAllLogs().then(logs => publishLeaderboardRow({ displayName, ...weeklyTrainingStats(logs) })).catch(() => { });
+        }
         async function onSetupSaved() { await loadData(); view.value = 'session'; }
         function onGoSetup() { view.value = 'setup'; }
 
-        const viewLabel = computed(() => ({ session: 'Session', setup: 'Programme', analytics: 'Progress', backup: 'Backup' }[view.value]));
+        const viewLabel = computed(() => ({ session: 'Session', setup: 'Programme', analytics: 'Progress', leaderboard: 'Leaderboard', events: 'Events', music: 'Music', settings: 'Settings', backup: 'Backup' }[view.value]));
 
         return { shellReady, view, menuOpen, drawerW, drawerX, drawerAnim, shellStyle, scrimStyle, onShellSettled, openMenu, closeMenu, toggleMenu, program, templates, appState, loading, navigate, onRefresh, onSessionDone, onSetupSaved, onGoSetup, viewLabel };
       },
@@ -2525,9 +2740,21 @@
             <button :class="['menu-item', view==='analytics' ? 'active':'']" @click="navigate('analytics')">
               <svg class="menu-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17l5-5 4 3 7-7"/><path d="M15 8h5v5"/></svg> Progress
             </button>
+            <button :class="['menu-item', view==='leaderboard' ? 'active':'']" @click="navigate('leaderboard')">
+              <svg class="menu-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v6a5 5 0 0 1-10 0V4z"/><path d="M7 6H4a2 2 0 0 0 2 4h1M17 6h3a2 2 0 0 1-2 4h-1"/></svg> Leaderboard
+            </button>
+            <button :class="['menu-item', view==='events' ? 'active':'']" @click="navigate('events')">
+              <svg class="menu-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="16" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg> Events
+            </button>
+            <button :class="['menu-item', view==='music' ? 'active':'']" @click="navigate('music')">
+              <svg class="menu-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg> Music
+            </button>
           </nav>
           <div class="menu-foot">
             <!-- Rarely used: same row as the items above, but smaller and grey -->
+            <button :class="['menu-item', 'menu-item--quiet', view==='settings' ? 'active':'']" @click="navigate('settings')">
+              <svg class="menu-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg> Settings
+            </button>
             <button :class="['menu-item', 'menu-item--quiet', view==='backup' ? 'active':'']" @click="navigate('backup')">
               <svg class="menu-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="4.5" rx="1.5"/><path d="M5 9v9.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V9M10 13h4"/></svg> Backup &amp; restore
             </button>
@@ -2577,6 +2804,10 @@
             key="analytics"
             :templates="templates"
           />
+          <LeaderboardView v-else-if="view==='leaderboard'" key="leaderboard" @go-settings="navigate('settings')" />
+          <EventsView v-else-if="view==='events'" key="events" @go-settings="navigate('settings')" />
+          <MusicView v-else-if="view==='music'" key="music" @go-settings="navigate('settings')" />
+          <SettingsView v-else-if="view==='settings'" key="settings" />
           <div v-else-if="view==='backup'" key="backup" class="main-content">
             <ImportExportView :active-template-id="appState?.activeSessionLog?.templateId ?? null" />
           </div>

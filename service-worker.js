@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gym-v0.8.85';
+const CACHE_NAME = 'gym-v0.8.86';
 
 const ASSET_URLS = [
   'index.html',
@@ -10,6 +10,13 @@ const ASSET_URLS = [
   'setup.js',
   'session.js',
   'analytics.js',
+  'appearance.js',
+  'stats.js',
+  'social.js',
+  'settings.js',
+  'music.js',
+  'events.js',
+  'leaderboard.js',
   'https://cdn.jsdelivr.net/npm/vue@3.4.21/dist/vue.global.prod.js',
   'https://cdn.jsdelivr.net/npm/dexie@3.2.4/dist/dexie.min.js',
   'https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js',

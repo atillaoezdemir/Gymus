@@ -105,7 +105,23 @@ function spark(vals, w = SPARK_W) {
 
 // ── Chart styling ─────────────────────────────────────────────────────────────
 const FONT = 'Inter, system-ui, sans-serif';
-const ACCENT = '#7D9B76', ACCENT_DARK = '#5C7A54', GRID = '#F0EDE8', TICK = '#B5B0AA';
+// Colours follow the theme and accent (appearance.js): read from the CSS
+// tokens each time a chart config is built
+let ACCENT = '#7D9B76', ACCENT_DARK = '#5C7A54', GRID = '#F0EDE8', TICK = '#B5B0AA';
+let CARD = '#FFFFFF', TOP_LINE = '#8A847C', SET_BAR = ACCENT + '38', SET_BAR_HOVER = ACCENT + '66';
+function refreshPalette() {
+  const css = getComputedStyle(document.documentElement);
+  const v = name => css.getPropertyValue(name).trim();
+  ACCENT = v('--accent') || ACCENT;
+  ACCENT_DARK = v('--accent-dark') || ACCENT_DARK;
+  GRID = v('--border') || GRID;
+  TICK = v('--text-muted') || TICK;
+  TOP_LINE = v('--text-secondary') || TOP_LINE;
+  CARD = v('--bg-card') || CARD;
+  SET_BAR = ACCENT + '38';
+  SET_BAR_HOVER = ACCENT + '66';
+  tickFont.color = TICK;
+}
 const TOOLTIP = {
   backgroundColor: 'rgba(44,42,39,0.96)',
   titleColor: '#FAF9F6',
@@ -138,7 +154,7 @@ const hoverLine = {
     ctx.lineTo(x, bottom);
     ctx.lineWidth = 1;
     ctx.setLineDash([4, 4]);
-    ctx.strokeStyle = 'rgba(44,42,39,0.25)';
+    ctx.strokeStyle = TICK;
     ctx.stroke();
     ctx.restore();
   }
@@ -187,8 +203,8 @@ const valueAxis = (decimals, extra = {}) => ({
 });
 
 // Exercise progress: strength lines over a quiet strip of set counts
-const TOP_LINE = '#8A847C', SET_BAR = ACCENT + '38', SET_BAR_HOVER = ACCENT + '66';
 function comboConfig({ points, bodyweight }) {
+  refreshPalette();
   const xs = points.map(p => p.date.getTime());
   const longGap = c => c.p1.parsed.x - c.p0.parsed.x > GAP_DAYS * DAY_MS;
   const main = bodyweight ? BODYWEIGHT_METRICS[0] : WEIGHTED_METRICS[0];
@@ -203,14 +219,14 @@ function comboConfig({ points, bodyweight }) {
     line(main, {
       segment: { borderDash: c => longGap(c) ? [5, 5] : undefined, borderColor: c => longGap(c) ? ACCENT + '80' : undefined },
       borderColor: ACCENT, backgroundColor: ACCENT, borderWidth: 2.5,
-      pointRadius: 3.5, pointHoverRadius: 6, pointBackgroundColor: ACCENT, pointBorderColor: '#fff', pointBorderWidth: 1.5,
+      pointRadius: 3.5, pointHoverRadius: 6, pointBackgroundColor: ACCENT, pointBorderColor: CARD, pointBorderWidth: 1.5,
     }),
   ];
   // Est. 1RM: a thin grey reference without points, same break rule
   if (!bodyweight) datasets.push(line(WEIGHTED_METRICS[1], {
     segment: { borderDash: c => longGap(c) ? [5, 5] : undefined, borderColor: c => longGap(c) ? TOP_LINE + '80' : undefined },
     borderColor: TOP_LINE, backgroundColor: TOP_LINE, borderWidth: 1.5,
-    pointRadius: 0, pointHoverRadius: 4, pointBackgroundColor: TOP_LINE, pointBorderColor: '#fff', pointBorderWidth: 1.5,
+    pointRadius: 0, pointHoverRadius: 4, pointBackgroundColor: TOP_LINE, pointBorderColor: CARD, pointBorderWidth: 1.5,
   }));
   datasets.push({
     type: 'bar', label: 'Sets', yAxisID: 'sets', order: 2,
@@ -259,6 +275,7 @@ const barColors = (cycles, sel) => cycles.map((c, i) => sel == null ? ACCENT : i
 // No hover colour: on a phone it would stick to the last bar tapped and look picked
 const barHover = barColors;
 function barConfig(cycles, sel, onPick) {
+  refreshPalette();
   return {
     type: 'bar',
     data: {
@@ -268,7 +285,7 @@ function barConfig(cycles, sel, onPick) {
         data: cycles.map(c => c.items[k]?.sets ?? null),
         backgroundColor: barColors(cycles, sel),
         hoverBackgroundColor: barHover(cycles, sel),
-        borderColor: '#FFFFFF',
+        borderColor: CARD,
         // A thin gap between sessions; only the bar's outer ends are rounded
         borderWidth: c => c.dataIndex != null && k < cycles[c.dataIndex].items.length - 1 ? { top: 2 } : 0,
         borderRadius: c => {

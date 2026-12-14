@@ -6,6 +6,8 @@ import {
   addSessionLog, putSessionLog
 } from './db.js';
 import { DrumPicker, SetIndicator, useStopwatch, ValueWheel, vFooterSpace } from './components.js';
+import { weeklyTrainingStats, ordinal } from './stats.js';
+import { buzz } from './appearance.js';
 
 const { ref, reactive, computed, watch, onMounted, onUnmounted, nextTick } = Vue;
 
@@ -178,16 +180,18 @@ export const PreSessionView = {
   directives: { footerSpace: vFooterSpace },
   setup(props) {
     const lastDate = ref(null);
+    const weekNth = ref(null);       // this session would be the Nth of the week
     onMounted(async () => {
       if (!props.tpl?.id) return;   // guard: null template means DB is in bad state
       const last = await getLastLogForTemplate(props.tpl.id);
       lastDate.value = last ? new Date(last.startedAt) : null;
+      weekNth.value = ordinal(weeklyTrainingStats(await getAllLogs()).workouts + 1);
     });
     const lastDateStr = computed(() => {
       if (!lastDate.value) return 'First time';
       return lastDate.value.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
     });
-    return { lastDateStr };
+    return { lastDateStr, weekNth };
   },
   template: `
     <div class="main-content" style="display:flex; flex-direction:column; justify-content:center; min-height:60vh;">
@@ -198,8 +202,9 @@ export const PreSessionView = {
         <h2 style="font-size:28px; font-weight:800; letter-spacing:-0.5px; line-height:1.2; margin-bottom:8px;">
           {{ tpl.name }}
         </h2>
-        <p class="text-sm text-secondary" style="margin-bottom:24px;">
+        <p class="text-sm text-secondary" style="margin-bottom:24px; line-height:1.6;">
           Last performed: <strong>{{ lastDateStr }}</strong>
+          <template v-if="weekNth"><br><strong>{{ weekNth }}</strong> workout this week</template>
         </p>
         <div style="background:var(--bg-card-alt); border-radius:var(--radius-sm); padding:14px;">
           <p class="text-xs text-muted mb-2" style="font-weight:700; letter-spacing:1px; text-transform:uppercase;">Exercises</p>
@@ -628,6 +633,7 @@ export const ActiveSessionView = {
     let breakStartedAt = 0;          // so a cancelled extra set gives the rest clock back
 
     async function onReady() {
+      buzz(10);
       // Break between sets of the same exercise belongs to the previous set
       const last = curSets.value[curSets.value.length - 1];
       const restMs = Math.round(phaseSecs.value * 1000);
@@ -640,6 +646,7 @@ export const ActiveSessionView = {
     }
 
     async function onDone() {
+      buzz([12, 40, 12]);
       lastSetDurationMs = Math.round(phaseSecs.value * 1000);
       phase.value = 'data-entry';
       resetPhase();
