@@ -110,11 +110,25 @@
     html[data-theme="dark"][data-accent="terracotta"] { --accent: #D2926F; --accent-dark: #DFA98C; }
     html[data-theme="dark"][data-accent="violet"]     { --accent: #A894CC; --accent-dark: #BCAAD9; }
 
-    /* Theme and accent changes fade slowly (appearance.js) */
-    html.theme-fade::view-transition-old(root),
-    html.theme-fade::view-transition-new(root) {
-      animation-duration: 700ms;
-      animation-timing-function: ease-in-out;
+    /* Theme and accent changes ease the colour tokens themselves, so every
+       surface and every line of text moves at the same pace and stays sharp
+       (appearance.js adds .theme-anim for the length of the change) */
+    @property --bg { syntax: '<color>'; inherits: true; initial-value: #FAF9F6; }
+    @property --bg-card { syntax: '<color>'; inherits: true; initial-value: #FFFFFF; }
+    @property --bg-card-alt { syntax: '<color>'; inherits: true; initial-value: #F3F1EC; }
+    @property --text-primary { syntax: '<color>'; inherits: true; initial-value: #2C2A27; }
+    @property --text-secondary { syntax: '<color>'; inherits: true; initial-value: #7A7570; }
+    @property --text-muted { syntax: '<color>'; inherits: true; initial-value: #B5B0AA; }
+    @property --accent { syntax: '<color>'; inherits: true; initial-value: #7D9B76; }
+    @property --accent-dark { syntax: '<color>'; inherits: true; initial-value: #5C7A54; }
+    @property --accent-warm { syntax: '<color>'; inherits: true; initial-value: #A89070; }
+    @property --danger { syntax: '<color>'; inherits: true; initial-value: #C0675A; }
+    @property --danger-light { syntax: '<color>'; inherits: true; initial-value: #F9ECEB; }
+    @property --border { syntax: '<color>'; inherits: true; initial-value: #E8E4DE; }
+    @property --border-strong { syntax: '<color>'; inherits: true; initial-value: #D0CBC2; }
+
+    html.theme-anim {
+      transition: --bg 600ms ease, --bg-card 600ms ease, --bg-card-alt 600ms ease, --text-primary 600ms ease, --text-secondary 600ms ease, --text-muted 600ms ease, --accent 600ms ease, --accent-dark 600ms ease, --accent-warm 600ms ease, --danger 600ms ease, --danger-light 600ms ease, --border 600ms ease, --border-strong 600ms ease;
     }
 
     html[data-theme="dark"] .note-area { background: #2A2618; border-color: #4A4228; }

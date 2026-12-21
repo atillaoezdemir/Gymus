@@ -41,20 +41,19 @@ export function applyAppearance(appearance = readAppearance()) {
   return appearance;
 }
 
-// A change of theme or accent fades the whole screen from the old colours to
-// the new ones (View Transitions; the .theme-fade rules in index.html set the
-// pace). Where that is not supported, or motion is reduced, it switches at once.
+// A change of theme or accent eases every colour on screen from the old value
+// to the new one, in place (the .theme-anim rule in index.html), so text stays
+// sharp and nothing dims. Instant when motion is reduced.
+let fadeTimer = 0;
 function fadeTo(change) {
   const root = document.documentElement;
   const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  if (!document.startViewTransition || reduce) { change(); return; }
-  root.classList.add('theme-fade');
-  try {
-    document.startViewTransition(change).finished.finally(() => root.classList.remove('theme-fade'));
-  } catch {
-    root.classList.remove('theme-fade');
-    change();
-  }
+  if (reduce) { change(); return; }
+  root.classList.add('theme-anim');
+  void root.offsetWidth;            // commit the transitions before the colours change
+  change();
+  clearTimeout(fadeTimer);
+  fadeTimer = setTimeout(() => root.classList.remove('theme-anim'), 700);
 }
 
 export function setAppearance(partial) {

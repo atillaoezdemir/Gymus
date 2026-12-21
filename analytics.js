@@ -111,7 +111,13 @@ let ACCENT = '#7D9B76', ACCENT_DARK = '#5C7A54', GRID = '#F0EDE8', TICK = '#B5B0
 let CARD = '#FFFFFF', TOP_LINE = '#8A847C', SET_BAR = ACCENT + '38', SET_BAR_HOVER = ACCENT + '66';
 function refreshPalette() {
   const css = getComputedStyle(document.documentElement);
-  const v = name => css.getPropertyValue(name).trim();
+  // Tokens are registered colours (index.html), so they come back as rgb();
+  // the charts append alpha as hex, so turn them into #rrggbb
+  const hex = c => {
+    const m = c.match(/^rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/);
+    return m ? '#' + m.slice(1, 4).map(n => (+n).toString(16).padStart(2, '0')).join('') : c;
+  };
+  const v = name => hex(css.getPropertyValue(name).trim());
   ACCENT = v('--accent') || ACCENT;
   ACCENT_DARK = v('--accent-dark') || ACCENT_DARK;
   GRID = v('--border') || GRID;
