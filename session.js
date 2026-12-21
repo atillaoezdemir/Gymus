@@ -8,6 +8,7 @@ import {
 import { DrumPicker, SetIndicator, useStopwatch, ValueWheel, vFooterSpace } from './components.js';
 import { weeklyTrainingStats, ordinal } from './stats.js';
 import { buzz } from './appearance.js';
+import { readRestReminder, primeSound, playRestSound } from './sound.js';
 
 const { ref, reactive, computed, watch, onMounted, onUnmounted, nextTick } = Vue;
 
@@ -365,10 +366,22 @@ export const ActiveSessionView = {
 
     // ── Timer helpers ──────────────────────────────────────────────────────────
     function tickSession() { sessionSecs.value = Math.floor((Date.now() - sessionStart - pausedMs) / 1000); }
-    function tickPhase() { phaseSecs.value = Math.floor((Date.now() - phaseStart) / 1000); }
+    // Rest reminder (Settings): two soft notes once, when a break between sets
+    // crosses the chosen length. Not in the warm-up, and not on reopening the
+    // app with the break already past it.
+    const restReminder = readRestReminder();
+    let lastPhaseSecs = null;
+    function tickPhase() {
+      const secs = Math.floor((Date.now() - phaseStart) / 1000);
+      const prev = lastPhaseSecs ?? secs;
+      lastPhaseSecs = secs;
+      phaseSecs.value = secs;
+      if (restReminder && phase.value === 'break' && !isWarmup.value && prev < restReminder && secs >= restReminder) playRestSound();
+    }
     function resetPhase() {
       phaseStart = Date.now();
       phaseSecs.value = 0;
+      lastPhaseSecs = 0;
       try { localStorage.setItem('gymus_phase_start', phaseStart.toString()); } catch {}
     }
 
@@ -635,6 +648,7 @@ export const ActiveSessionView = {
 
     async function onReady() {
       buzz(10);
+      primeSound();
       // Break between sets of the same exercise belongs to the previous set
       const last = curSets.value[curSets.value.length - 1];
       const restMs = Math.round(phaseSecs.value * 1000);
@@ -648,6 +662,7 @@ export const ActiveSessionView = {
 
     async function onDone() {
       buzz([12, 40, 12]);
+      primeSound();
       lastSetDurationMs = Math.round(phaseSecs.value * 1000);
       phase.value = 'data-entry';
       resetPhase();
@@ -679,7 +694,7 @@ export const ActiveSessionView = {
     async function cancelExtraSet() {
       if (phase.value !== 'in-set' || !extraSet.value) return;
       phase.value = 'break';
-      if (breakStartedAt) { phaseStart = breakStartedAt; try { localStorage.setItem('gymus_phase_start', phaseStart.toString()); } catch {} tickPhase(); }
+      if (breakStartedAt) { phaseStart = breakStartedAt; try { localStorage.setItem('gymus_phase_start', phaseStart.toString()); } catch {} lastPhaseSecs = null; tickPhase(); }
       else resetPhase();
       await persist();
     }
@@ -696,6 +711,7 @@ export const ActiveSessionView = {
 
     async function saveSet() {
       if (phase.value !== 'data-entry') return;   // double tap
+      primeSound();
       const exerciseId = curEx.value.id;
       if (!completedSets.value[exerciseId]) completedSets.value[exerciseId] = [];
       completedSets.value[exerciseId].push({

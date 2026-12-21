@@ -6,6 +6,7 @@
 
 import { ACCENTS, readAppearance, setAppearance, initials, avatarStyle } from './appearance.js';
 import { social, ready, saveDisplayName, LIMITS } from './social.js';
+import { REST_CHOICES, readRestReminder, saveRestReminder, primeSound, playRestSound } from './sound.js';
 
 const { ref, watch, onUnmounted } = Vue;
 
@@ -14,6 +15,13 @@ export const SettingsView = {
     const appearance = ref(readAppearance());
     const setTheme = theme => { appearance.value = setAppearance({ theme }); };
     const setAccent = accent => { appearance.value = setAppearance({ accent }); };
+
+    // Rest reminder: off or a length; "Play sound" tries it without a workout
+    const rest = ref(readRestReminder());
+    const restLabel = secs => secs ? `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}` : 'Off';
+    function setRest(secs) { rest.value = saveRestReminder(secs); if (secs) primeSound(); }
+    const soundFailed = ref(false);
+    function trySound() { primeSound(); soundFailed.value = !playRestSound(); }
 
     // The name saves itself: shortly after typing stops, on Enter and when
     // leaving the field or the screen. No button to forget.
@@ -50,6 +58,7 @@ export const SettingsView = {
 
     return {
       appearance, accents: ACCENTS, setTheme, setAccent,
+      rest, restChoices: REST_CHOICES, restLabel, setRest, trySound, soundFailed,
       name, nameState, onNameInput, onNameBlur, saveName, initials, avatarStyle, LIMITS,
     };
   },
@@ -68,6 +77,21 @@ export const SettingsView = {
           <button v-for="a in accents" :key="a.id" :class="['accent-dot', appearance.accent === a.id && 'active']"
             :style="{ background: a.swatch }" :aria-label="a.label" :title="a.label" @click="setAccent(a.id)"></button>
         </div>
+      </div>
+
+      <div class="card mb-4">
+        <p class="card-title">Rest reminder</p>
+        <p class="text-sm text-secondary mb-3" style="line-height:1.45;">
+          Two soft notes when the break between sets reaches this length. Sound only, while Gymus is open;
+          it follows the phone's volume and stays quiet in silent mode.
+        </p>
+        <div class="seg seg--sm" role="group" aria-label="Rest length">
+          <button v-for="secs in restChoices" :key="secs" :class="['seg-btn', rest === secs && 'active']" @click="setRest(secs)">
+            {{ restLabel(secs) }}
+          </button>
+        </div>
+        <button class="btn btn-outline btn-sm" @click="trySound">Play sound</button>
+        <p v-if="soundFailed" class="text-xs text-danger mt-2">This browser could not play the sound.</p>
       </div>
 
       <div class="card mb-4">
