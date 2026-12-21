@@ -1,14 +1,14 @@
 // settings.js — Settings view (menu: "Settings").
 //
-// Built to hold many settings: grouped rows, each showing its current value,
-// and each opening its own page with the controls and a short explanation.
-// The main list stays one line per setting however much detail a setting
-// needs. New settings: add a row to GROUPS and a page in the template.
+// Built to hold many settings: one line per setting, in groups. A choice that
+// explains itself is made right in its row (theme, accent colour, name); a
+// setting that needs a word of explanation or more controls opens a page of
+// its own from a row that shows its current value (rest reminder).
 //
 // Appearance (theme, accent) and the rest reminder are per device; your name
 // is kept on the server when there is one, so every device of yours shows it.
 
-import { ACCENTS, readAppearance, setAppearance, initials, avatarStyle } from './appearance.js';
+import { ACCENTS, readAppearance, setAppearance } from './appearance.js';
 import { social, ready, saveDisplayName, LIMITS } from './social.js';
 import { REST_CHOICES, readRestReminder, saveRestReminder, primeSound, playRestSound } from './sound.js';
 
@@ -20,13 +20,8 @@ const THEMES = [
   { id: 'dark', label: 'Dark' },
 ];
 
-const GROUPS = [
-  { title: 'Appearance', rows: ['theme', 'accent'] },
-  { title: 'Workout', rows: ['rest'] },
-  { title: 'Profile', rows: ['name'] },
-];
-
-const TITLES = { theme: 'Theme', accent: 'Accent colour', rest: 'Rest reminder', name: 'Your name' };
+// Settings that open a page of their own
+const TITLES = { rest: 'Rest reminder' };
 
 const restLabel = secs => `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
 
@@ -84,22 +79,18 @@ export const SettingsView = {
       timer = setTimeout(saveName, 800);
     }
     function onNameBlur() { editing = false; saveName(); }
-    watch(page, (now, before) => { if (before === 'name') saveName(); });
     onUnmounted(saveName);
 
-    // What each row shows on the right
-    const value = id => ({
-      theme: THEMES.find(t => t.id === appearance.value.theme)?.label,
-      accent: accent.value.label,
-      rest: rest.value ? restLabel(rest.value) : 'Off',
-      name: social.displayName || 'Not set',
-    }[id]);
+    const nameNote = computed(() => nameState.value === 'saving' ? 'Saving…'
+      : nameState.value === 'saved' ? 'Saved.'
+      : nameState.value || 'Shown on your songs, events and leaderboard entry.');
+    const nameFailed = computed(() => !!nameState.value && !['saving', 'saved'].includes(nameState.value));
 
     return {
-      page, open, back, GROUPS, TITLES, value,
+      page, open, back, TITLES,
       THEMES, accents: ACCENTS, appearance, accent, setTheme, setAccent,
       rest, restChoices, restLabel, setRest, toggleRest, trySound, soundFailed,
-      name, nameState, onNameInput, onNameBlur, initials, avatarStyle, LIMITS,
+      name, nameNote, nameFailed, onNameInput, onNameBlur, LIMITS,
     };
   },
   template: `
@@ -107,17 +98,48 @@ export const SettingsView = {
       <!-- ── The list ── -->
       <template v-if="!page">
         <p class="section-title">Settings</p>
-        <section v-for="g in GROUPS" :key="g.title" class="pref-group">
-          <p class="label pref-head">{{ g.title }}</p>
+
+        <section class="pref-group">
+          <p class="label pref-head">Appearance</p>
           <div class="pref-list">
-            <button v-for="id in g.rows" :key="id" class="pref-row" @click="open(id)">
-              <span class="pref-name">{{ TITLES[id] }}</span>
-              <span class="pref-value">
-                <i v-if="id === 'accent'" class="pref-dot" :style="{ background: accent.swatch }"></i>{{ value(id) }}
-              </span>
+            <div class="pref-row pref-row--static">
+              <span class="pref-name">Theme</span>
+              <div class="seg seg--sm pref-seg" role="group" aria-label="Theme">
+                <button v-for="t in THEMES" :key="t.id" :class="['seg-btn', appearance.theme === t.id && 'active']" @click="setTheme(t.id)">{{ t.label }}</button>
+              </div>
+            </div>
+            <div class="pref-row pref-row--static">
+              <span class="pref-name">Accent colour</span>
+              <div class="pref-swatches" role="group" aria-label="Accent colour">
+                <button v-for="a in accents" :key="a.id" :class="['pref-swatch', appearance.accent === a.id && 'active']"
+                  :style="{ background: a.swatch }" :aria-label="a.label" :aria-pressed="appearance.accent === a.id" @click="setAccent(a.id)"></button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="pref-group">
+          <p class="label pref-head">Workout</p>
+          <div class="pref-list">
+            <button class="pref-row" @click="open('rest')">
+              <span class="pref-name">Rest reminder</span>
+              <span class="pref-value">{{ rest ? restLabel(rest) : 'Off' }}</span>
               <svg class="pref-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
             </button>
           </div>
+        </section>
+
+        <section class="pref-group">
+          <p class="label pref-head">Profile</p>
+          <div class="pref-list">
+            <label class="pref-row pref-row--static">
+              <span class="pref-name">Your name</span>
+              <input class="pref-input" type="text" autocomplete="nickname" :maxlength="LIMITS.displayName"
+                placeholder="Not set" v-model="name" @input="onNameInput" @blur="onNameBlur"
+                @keyup.enter="$event.target.blur()">
+            </label>
+          </div>
+          <p :class="['pref-foot', nameFailed && 'text-danger']">{{ nameNote }}</p>
         </section>
       </template>
 
@@ -129,27 +151,7 @@ export const SettingsView = {
         </button>
         <p class="section-title">{{ TITLES[page] }}</p>
 
-        <template v-if="page === 'theme'">
-          <div class="pref-list">
-            <button v-for="t in THEMES" :key="t.id" class="pref-row" :aria-pressed="appearance.theme === t.id" @click="setTheme(t.id)">
-              <span class="pref-name">{{ t.label }}</span>
-              <svg v-if="appearance.theme === t.id" class="pref-check" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
-            </button>
-          </div>
-          <p class="pref-foot">System follows your phone's light or dark mode.</p>
-        </template>
-
-        <template v-else-if="page === 'accent'">
-          <div class="pref-list">
-            <button v-for="a in accents" :key="a.id" class="pref-row" :aria-pressed="appearance.accent === a.id" @click="setAccent(a.id)">
-              <i class="pref-dot pref-dot--lg" :style="{ background: a.swatch }"></i>
-              <span class="pref-name">{{ a.label }}</span>
-              <svg v-if="appearance.accent === a.id" class="pref-check" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
-            </button>
-          </div>
-        </template>
-
-        <template v-else-if="page === 'rest'">
+        <template v-if="page === 'rest'">
           <div class="pref-list">
             <button class="pref-row" role="switch" :aria-checked="!!rest" @click="toggleRest">
               <span class="pref-name">Play a sound</span>
@@ -167,17 +169,6 @@ export const SettingsView = {
           <p v-if="soundFailed" class="pref-foot text-danger">This browser could not play the sound.</p>
         </template>
 
-        <template v-else-if="page === 'name'">
-          <div class="pref-list pref-list--pad">
-            <span v-if="name.trim()" class="avatar" :style="avatarStyle(name)">{{ initials(name) }}</span>
-            <input class="input" type="text" autocomplete="nickname" :maxlength="LIMITS.displayName"
-              placeholder="Your name" v-model="name" @input="onNameInput" @blur="onNameBlur"
-              @keyup.enter="$event.target.blur()">
-          </div>
-          <p class="pref-foot" :class="nameState && nameState !== 'saved' && nameState !== 'saving' && 'text-danger'">
-            {{ nameState === 'saving' ? 'Saving…' : nameState === 'saved' ? 'Saved.' : nameState || 'Shown on your songs, events and leaderboard entry.' }}
-          </p>
-        </template>
       </template>
     </div>
   `,

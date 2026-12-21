@@ -1973,13 +1973,6 @@
       overflow: hidden;
     }
 
-    .pref-list--pad {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      padding: 12px 16px;
-    }
-
     .pref-row {
       display: flex;
       align-items: center;
@@ -1998,6 +1991,49 @@
 
     .pref-row + .pref-row { border-top: 1px solid var(--border); }
     .pref-row:active { background: var(--bg-card-alt); }
+
+    .pref-row--static { cursor: default; }
+    .pref-row--static:active { background: none; }
+
+    /* Choices made right in the row */
+    .pref-seg.seg {
+      flex: none;
+      width: 216px;
+      max-width: 62%;
+      margin: 0;
+    }
+
+    .pref-swatches {
+      display: flex;
+      gap: 10px;
+    }
+
+    .pref-swatch {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 2px solid var(--bg-card);
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .pref-swatch.active { box-shadow: 0 0 0 2px var(--text-primary); }
+
+    .pref-input {
+      flex: 1;
+      min-width: 0;
+      padding: 4px 0;
+      background: none;
+      border: 0;
+      outline: none;
+      font: inherit;
+      font-size: 16px;
+      text-align: right;
+      color: var(--text-secondary);
+    }
+
+    .pref-input:focus { color: var(--text-primary); }
+    .pref-input::placeholder { color: var(--text-muted); }
 
     .pref-name {
       flex: 1;
@@ -2018,17 +2054,6 @@
     }
 
     .pref-chev { color: var(--text-muted); flex-shrink: 0; margin-right: -4px; }
-    .pref-check { color: var(--accent-dark); flex-shrink: 0; }
-
-    .pref-dot {
-      width: 14px;
-      height: 14px;
-      border-radius: 50%;
-      flex-shrink: 0;
-    }
-
-    .pref-dot--lg { width: 22px; height: 22px; }
-
     .pref-foot {
       margin: 8px 4px 0;
       font-size: 13px;
