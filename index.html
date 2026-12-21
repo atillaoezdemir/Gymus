@@ -1958,21 +1958,130 @@
       margin-bottom: 12px;
     }
 
-    .accent-row {
-      display: flex;
-      gap: 12px;
+    /* Settings list: grouped one-line rows, each opening its own page */
+    .section-title + .pref-group { margin-top: 16px; }
+    .pref-group + .pref-group { margin-top: 24px; }
+
+    .pref-head {
+      margin: 0 4px 8px;
     }
 
-    .accent-dot {
-      width: 32px;
-      height: 32px;
+    .pref-list {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+
+    .pref-list--pad {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 16px;
+    }
+
+    .pref-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      width: 100%;
+      min-height: 52px;
+      padding: 12px 16px;
+      background: none;
+      border: 0;
+      font: inherit;
+      color: var(--text-primary);
+      text-align: left;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .pref-row + .pref-row { border-top: 1px solid var(--border); }
+    .pref-row:active { background: var(--bg-card-alt); }
+
+    .pref-name {
+      flex: 1;
+      font-size: 16px;
+      font-weight: 500;
+    }
+
+    .pref-value {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 15px;
+      color: var(--text-secondary);
+      max-width: 50%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .pref-chev { color: var(--text-muted); flex-shrink: 0; margin-right: -4px; }
+    .pref-check { color: var(--accent-dark); flex-shrink: 0; }
+
+    .pref-dot {
+      width: 14px;
+      height: 14px;
       border-radius: 50%;
-      border: 2px solid var(--bg-card);
+      flex-shrink: 0;
+    }
+
+    .pref-dot--lg { width: 22px; height: 22px; }
+
+    .pref-foot {
+      margin: 8px 4px 0;
+      font-size: 13px;
+      line-height: 1.45;
+      color: var(--text-secondary);
+    }
+
+    .pref-list + .pref-head,
+    .pref-list + .pref-foot + .pref-head { margin-top: 20px; }
+
+    .pref-back {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      margin: -4px 0 8px -6px;
+      padding: 6px;
+      background: none;
+      border: 0;
+      font: inherit;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--accent-dark);
       cursor: pointer;
     }
 
-    .accent-dot.active {
-      box-shadow: 0 0 0 2px var(--text-primary);
+    .switch {
+      position: relative;
+      flex-shrink: 0;
+      width: 46px;
+      height: 28px;
+      border-radius: 999px;
+      background: var(--border-strong);
+      transition: background 180ms ease;
+    }
+
+    .switch::after {
+      content: '';
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #fff;
+      box-shadow: var(--shadow-sm);
+      transition: transform 180ms ease;
+    }
+
+    .switch.on { background: var(--accent); }
+    .switch.on::after { transform: translateX(18px); }
+
+    @media (prefers-reduced-motion: reduce) {
+      .switch, .switch::after { transition: none; }
     }
 
     /* ── Avatars: hue comes from the name (appearance.js) ── */
