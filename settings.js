@@ -104,7 +104,7 @@ export const SettingsView = {
           <div class="pref-list">
             <div class="pref-row pref-row--static">
               <span class="pref-name">Theme</span>
-              <div class="seg seg--sm pref-seg" role="group" aria-label="Theme">
+              <div class="seg seg--sm pref-seg" v-seg role="group" aria-label="Theme">
                 <button v-for="t in THEMES" :key="t.id" :class="['seg-btn', appearance.theme === t.id && 'active']" @click="setTheme(t.id)">{{ t.label }}</button>
               </div>
             </div>
@@ -160,7 +160,7 @@ export const SettingsView = {
           </div>
           <template v-if="rest">
             <p class="label pref-head">After</p>
-            <div class="seg seg--sm" role="group" aria-label="Rest length">
+            <div class="seg seg--sm" v-seg role="group" aria-label="Rest length">
               <button v-for="secs in restChoices" :key="secs" :class="['seg-btn', rest === secs && 'active']" @click="setRest(secs)">{{ restLabel(secs) }}</button>
             </div>
           </template>

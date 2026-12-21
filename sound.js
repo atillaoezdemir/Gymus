@@ -8,7 +8,7 @@
 // primeSound() and the break can play it later while the app is open.
 
 const KEY = 'gymus-rest-reminder';
-export const REST_CHOICES = [0, 60, 90, 120, 150, 180];   // seconds; 0 = off
+export const REST_CHOICES = [0, 30, 60, 90, 120, 150, 180];   // seconds; 0 = off
 
 export function readRestReminder() {
   try {

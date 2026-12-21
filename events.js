@@ -120,7 +120,7 @@ export const EventsView = {
             <p class="text-sm text-secondary">{{ shortDate(ev.startsAt, true) }}<template v-if="ev.place"> · {{ ev.place }}</template></p>
           </div>
         </div>
-        <div v-if="social.displayName && canUse(social.status)" class="seg seg--sm mt-3" style="margin-bottom:0;">
+        <div v-if="social.displayName && canUse(social.status)" class="seg seg--sm mt-3" v-seg style="margin-bottom:0;">
           <button :class="['seg-btn', myVote(ev.id) === 'going' && 'active']" :disabled="busy" @click="vote(ev.id, 'going')">
             Going · {{ votes(ev.id, 'going').length }}
           </button>

@@ -154,6 +154,43 @@ export const vFooterSpace = {
   unmounted(el) { el._ro?.disconnect(); }
 };
 
+// ── Segmented control: the selection slides ─────────────────────────────────
+// On a .seg, v-seg adds one highlight behind the buttons that slides to
+// whichever .seg-btn has .active (as on iOS), in place of each button fading
+// its own background. With no active button it hides, and the next pick
+// appears in place rather than sliding in from the side.
+export const vSeg = {
+  mounted(el) {
+    const thumb = document.createElement('span');
+    thumb.className = 'seg-thumb';
+    thumb.setAttribute('aria-hidden', 'true');
+    el.prepend(thumb);
+    el.classList.add('has-thumb');
+    let shown = false;
+    const place = animate => {
+      const btn = el.querySelector('.seg-btn.active');
+      if (!btn) { thumb.style.opacity = '0'; shown = false; return; }
+      const still = !animate || !shown;
+      if (still) thumb.classList.add('still');
+      thumb.style.width = btn.offsetWidth + 'px';
+      thumb.style.height = btn.offsetHeight + 'px';
+      thumb.style.transform = `translate(${btn.offsetLeft}px, ${btn.offsetTop}px)`;
+      thumb.style.opacity = '1';
+      shown = true;
+      if (still) { void thumb.offsetWidth; thumb.classList.remove('still'); }
+    };
+    const mo = new MutationObserver(list => {
+      if (list.some(m => m.target !== thumb)) place(true);
+    });
+    mo.observe(el, { subtree: true, attributes: true, attributeFilter: ['class'], childList: true });
+    const ro = new ResizeObserver(() => place(false));
+    ro.observe(el);
+    el._seg = { mo, ro };
+    place(false);
+  },
+  unmounted(el) { el._seg?.mo.disconnect(); el._seg?.ro.disconnect(); }
+};
+
 // ── ValueWheel ───────────────────────────────────────────────────────────────
 // One big number over a ruler. Swipe anywhere on it: the ruler follows the
 // finger 1:1, coasts and settles on a tick. Tap left or right of the number to

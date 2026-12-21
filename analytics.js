@@ -790,7 +790,7 @@ export const AnalyticsView = {
       </div>
 
       <template v-else>
-        <div class="seg" role="tablist">
+        <div class="seg" v-seg role="tablist">
           <button v-for="s in SECTIONS" :key="s.key" role="tab" :aria-selected="section===s.key"
             :class="['seg-btn', section===s.key ? 'active' : '']" @click="section=s.key; selExId=null">{{ s.label }}</button>
         </div>

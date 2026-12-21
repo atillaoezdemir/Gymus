@@ -1684,6 +1684,7 @@
 
     /* ── Analytics sections ── */
     .seg {
+      position: relative;
       display: flex;
       gap: 4px;
       padding: 4px;
@@ -1707,6 +1708,26 @@
       background: var(--bg-card);
       color: var(--text-primary);
       box-shadow: var(--shadow-sm);
+    }
+
+    /* With v-seg one highlight slides between the options (components.js) */
+    .seg-thumb {
+      position: absolute;
+      top: 0;
+      left: 0;
+      border-radius: 9px;
+      background: var(--bg-card);
+      box-shadow: var(--shadow-sm);
+      pointer-events: none;
+      transition: transform 300ms cubic-bezier(.4, 0, .2, 1), width 300ms cubic-bezier(.4, 0, .2, 1), opacity 150ms ease;
+    }
+
+    .seg-thumb.still { transition: none; }
+    .seg.has-thumb .seg-btn { position: relative; z-index: 1; }
+    .seg.has-thumb .seg-btn.active { background: none; box-shadow: none; }
+
+    @media (prefers-reduced-motion: reduce) {
+      .seg-thumb { transition: opacity 150ms ease; }
     }
 
     .seg--sm {
@@ -2686,7 +2707,7 @@
       getActiveProgram, getTemplates
     } from './db.js';
 
-    import { DrumPicker, SetIndicator } from './components.js';
+    import { DrumPicker, SetIndicator, vSeg } from './components.js';
     import { SetupView, ImportExportView } from './setup.js';
     import { SessionView } from './session.js';
     import { AnalyticsView } from './analytics.js';
@@ -2956,6 +2977,7 @@
 
     try {
       const app = createApp(App);
+      app.directive('seg', vSeg);
       // Surface Vue-internal errors to our visible error box
       app.config.errorHandler = (err, vm, info) => {
         showErr('[Vue Error] ' + info + '\n' + (err?.stack || err?.message || err));
