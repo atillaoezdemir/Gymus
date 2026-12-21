@@ -748,7 +748,14 @@ export const AnalyticsView = {
       });
     }
 
-    watch([section, selExId, loading], render);
+    // Sections slide in from the side of the tab that was picked; the new
+    // section's charts are drawn once it is in the page (@enter)
+    const tabDir = ref('next');
+    watch(section, (now, before) => {
+      const at = k => SECTIONS.findIndex(s => s.key === k);
+      tabDir.value = at(now) > at(before) ? 'next' : 'prev';
+    });
+    watch([selExId, loading], render);
     // Recolour bars in place when the selected cycle changes
     watch(cycleSel, i => {
       const c = charts['cy-chart'];
@@ -772,7 +779,7 @@ export const AnalyticsView = {
     onUnmounted(() => { destroyCharts(); document.removeEventListener('pointerdown', dismissTips, true); });
 
     return {
-      loading, sessions, trained, section, SECTIONS,
+      loading, sessions, trained, section, SECTIONS, tabDir, render,
       cycle, cycleSel, slideDir, swipeCycle, month, monthSel, monthDir, pickMonth, feel,
       calPages, calDrag, calAnim, calPager, calDown, calMove, calUp, calClickGuard, openDay,
       exercises, exerciseGroups, ex, exSets, records, recent, openExercise, closeExercise,
@@ -795,8 +802,9 @@ export const AnalyticsView = {
             :class="['seg-btn', section===s.key ? 'active' : '']" @click="section=s.key; selExId=null">{{ s.label }}</button>
         </div>
 
+        <Transition :name="'an-tab-' + tabDir" mode="out-in" @enter="render">
         <!-- ── OVERVIEW ─────────────────────────────────────────────────── -->
-        <div v-if="section==='overview'" class="an-stack">
+        <div v-if="section==='overview'" key="overview" class="an-stack">
           <section v-if="cycle" class="card an-card an-swipe" v-swipe="swipeCycle">
             <Transition :name="'an-slide-' + slideDir" mode="out-in">
               <div :key="cycle.key">
@@ -860,7 +868,7 @@ export const AnalyticsView = {
         </div>
 
         <!-- ── EXERCISES ────────────────────────────────────────────────── -->
-        <div v-else-if="section==='exercises'">
+        <div v-else-if="section==='exercises'" key="exercises">
           <p v-if="!exercises.length" class="an-empty">No exercises with logged sets yet.</p>
 
           <!-- List: one card per programme session -->
@@ -935,7 +943,7 @@ export const AnalyticsView = {
         </div>
 
         <!-- ── HISTORY ──────────────────────────────────────────────────── -->
-        <div v-else class="an-stack">
+        <div v-else key="history" class="an-stack">
           <section v-for="g in historyCycles" :key="g.key">
             <div class="an-week-head">
               <span class="label">{{ g.cycle != null ? 'Cycle ' + g.cycle : 'Sessions' }}</span>
@@ -968,6 +976,7 @@ export const AnalyticsView = {
             </div>
           </section>
         </div>
+        </Transition>
       </template>
     </div>
   `

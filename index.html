@@ -110,6 +110,13 @@
     html[data-theme="dark"][data-accent="terracotta"] { --accent: #D2926F; --accent-dark: #DFA98C; }
     html[data-theme="dark"][data-accent="violet"]     { --accent: #A894CC; --accent-dark: #BCAAD9; }
 
+    /* Theme and accent changes fade slowly (appearance.js) */
+    html.theme-fade::view-transition-old(root),
+    html.theme-fade::view-transition-new(root) {
+      animation-duration: 700ms;
+      animation-timing-function: ease-in-out;
+    }
+
     html[data-theme="dark"] .note-area { background: #2A2618; border-color: #4A4228; }
 
     *,
@@ -1612,6 +1619,17 @@
     .an-slide-next-enter-from, .an-slide-prev-leave-to { transform: translateX(28px); opacity: 0; }
     .an-slide-next-leave-to, .an-slide-prev-enter-from { transform: translateX(-28px); opacity: 0; }
 
+    /* Progress sections slide towards the tab you picked: out quickly, in slowly */
+    .main-content.an { overflow-x: hidden; }
+    .an-tab-next-leave-active, .an-tab-prev-leave-active { transition: transform 220ms cubic-bezier(.4, 0, 1, 1), opacity 220ms ease; }
+    .an-tab-next-enter-active, .an-tab-prev-enter-active { transition: transform 420ms cubic-bezier(0, 0, .2, 1), opacity 420ms ease; }
+    .an-tab-next-leave-to, .an-tab-prev-enter-from { transform: translateX(-48px); opacity: 0; }
+    .an-tab-next-enter-from, .an-tab-prev-leave-to { transform: translateX(48px); opacity: 0; }
+    @media (prefers-reduced-motion: reduce) {
+      .an-tab-next-leave-active, .an-tab-prev-leave-active, .an-tab-next-enter-active, .an-tab-prev-enter-active { transition: opacity 200ms ease; }
+      .an-tab-next-leave-to, .an-tab-prev-enter-from, .an-tab-next-enter-from, .an-tab-prev-leave-to { transform: none; }
+    }
+
     .an-cal-card { touch-action: pan-y; user-select: none; -webkit-user-select: none; overflow: hidden; }
     .an-pager { overflow: hidden; margin: 0 -20px; }
     .an-pager-track { display: flex; width: 300%; will-change: transform; }
@@ -1719,7 +1737,7 @@
       background: var(--bg-card);
       box-shadow: var(--shadow-sm);
       pointer-events: none;
-      transition: transform 300ms cubic-bezier(.4, 0, .2, 1), width 300ms cubic-bezier(.4, 0, .2, 1), opacity 150ms ease;
+      transition: transform 420ms cubic-bezier(.4, 0, .2, 1), width 420ms cubic-bezier(.4, 0, .2, 1), opacity 150ms ease;
     }
 
     .seg-thumb.still { transition: none; }

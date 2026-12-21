@@ -41,15 +41,32 @@ export function applyAppearance(appearance = readAppearance()) {
   return appearance;
 }
 
+// A change of theme or accent fades the whole screen from the old colours to
+// the new ones (View Transitions; the .theme-fade rules in index.html set the
+// pace). Where that is not supported, or motion is reduced, it switches at once.
+function fadeTo(change) {
+  const root = document.documentElement;
+  const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  if (!document.startViewTransition || reduce) { change(); return; }
+  root.classList.add('theme-fade');
+  try {
+    document.startViewTransition(change).finished.finally(() => root.classList.remove('theme-fade'));
+  } catch {
+    root.classList.remove('theme-fade');
+    change();
+  }
+}
+
 export function setAppearance(partial) {
   const next = { ...readAppearance(), ...partial };
   try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { /* private mode */ }
-  return applyAppearance(next);
+  fadeTo(() => applyAppearance(next));
+  return next;
 }
 
 // Follow the phone when the theme is "System"
 window.matchMedia?.('(prefers-color-scheme: dark)')
-  .addEventListener?.('change', () => applyAppearance());
+  .addEventListener?.('change', () => fadeTo(() => applyAppearance()));
 
 // ── Avatars ──────────────────────────────────────────────────────────────────
 // Initials on a soft colour derived from the name, so the same person always
