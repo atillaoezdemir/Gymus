@@ -572,16 +572,29 @@ export const AnalyticsView = {
     // A drag that ends on a day must not open it
     function calClickGuard(e) { if (e.timeStamp - calDraggedAt < 400) e.stopPropagation(); }
 
-    // Tapping a training day opens it in History, centred on screen
+    // Tapping a training day opens it in History with its title at the top of
+    // the screen
+    let dayToShow = null;
     function openDay(id) {
       if (!id) return;
       selExId.value = null;
       expanded.value = id;
+      dayToShow = id;
       section.value = 'history';
-      nextTick(() => requestAnimationFrame(() => {
-        document.querySelector(`[data-sid="${id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-      }));
     }
+    // History only enters once the old section has slid out, so it is scrolled
+    // here, before it is first painted
+    function showDay(el) {
+      const row = dayToShow && el.querySelector(`[data-sid="${dayToShow}"]`);
+      dayToShow = null;
+      if (!row) return;
+      // The oldest sessions have too little below them to reach the top: leave room
+      const box = el.closest('.main-content');
+      const above = row.getBoundingClientRect().top - el.getBoundingClientRect().top;
+      el.style.minHeight = above + box.clientHeight - parseFloat(getComputedStyle(box).paddingBottom) + 'px';
+      row.scrollIntoView({ block: 'start' });
+    }
+    function onSectionEnter(el) { showDay(el); render(); }
 
     // How sessions felt in the month the calendar shows; swipes with it
     const inMonth = n => {
@@ -785,7 +798,7 @@ export const AnalyticsView = {
     onUnmounted(() => { destroyCharts(); document.removeEventListener('pointerdown', dismissTips, true); });
 
     return {
-      loading, sessions, trained, section, SECTIONS, tabDir, render,
+      loading, sessions, trained, section, SECTIONS, tabDir, onSectionEnter,
       cycle, cycleSel, slideDir, swipeCycle, month, monthSel, monthDir, pickMonth, feel,
       calPages, calDrag, calAnim, calPager, calDown, calMove, calUp, calClickGuard, openDay,
       exercises, exerciseGroups, ex, exSets, records, recent, openExercise, closeExercise,
@@ -808,7 +821,7 @@ export const AnalyticsView = {
             :class="['seg-btn', section===s.key ? 'active' : '']" @click="section=s.key; selExId=null">{{ s.label }}</button>
         </div>
 
-        <Transition :name="'an-tab-' + tabDir" mode="out-in" @enter="render">
+        <Transition :name="'an-tab-' + tabDir" mode="out-in" @enter="onSectionEnter">
         <!-- ── OVERVIEW ─────────────────────────────────────────────────── -->
         <div v-if="section==='overview'" key="overview" class="an-stack">
           <section v-if="cycle" class="card an-card an-swipe" v-swipe="swipeCycle">

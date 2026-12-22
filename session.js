@@ -445,14 +445,22 @@ export const ActiveSessionView = {
       return null;
     }
 
-    // Exercise log from the last session where it was actually performed.
-    // An empty note there is kept: the user cleared it on purpose.
-    function getPrevExLog(exerciseId) {
+    // The note to start from: last session's. An empty note counts when the
+    // exercise was performed (it was cleared on purpose); a note written on an
+    // exercise that was then skipped counts too.
+    function getPrevNote(exerciseId) {
       for (const log of prevLogs.value) {
         const el = findExLog(log, exerciseId);
-        if (wasPerformed(el)) return el;
+        if (el?.note || wasPerformed(el)) return el.note || '';
       }
-      return null;
+      return '';
+    }
+    // Only for exercises with no note yet: on resume an empty note was cleared
+    // on purpose and stays empty.
+    function loadNoteDefaults() {
+      for (const ex of exercises.value) {
+        if (notes.value[ex.id] === undefined) notes.value[ex.id] = getPrevNote(ex.id);
+      }
     }
 
     function loadDrumDefaults(exerciseId, setIndex) {
@@ -483,6 +491,7 @@ export const ActiveSessionView = {
           notes.value[el.exerciseId] = el.note || '';
         }
         exOrder.value = (sessionLog.value.exerciseLogs || []).map(el => el.exerciseId);
+        loadNoteDefaults();   // exercises added to the programme since
         const ui = sessionLog.value.ui;
         closedIds.value = ui?.closedIds || [];
         if (ui && exercises.value[ui.exIdx]) {
@@ -527,17 +536,10 @@ export const ActiveSessionView = {
           warmupMs: null,
           exerciseLogs: []
         };
+        // Before the first save, or a reload would find empty notes
+        loadNoteDefaults();
         resetPhase();
         await persist();
-      }
-
-      // Load note defaults from prev session. Only for exercises with no note
-      // yet: on resume an empty note was cleared on purpose and stays empty.
-      for (const ex of exercises.value) {
-        if (notes.value[ex.id] === undefined) {
-          const prevEl = getPrevExLog(ex.id);
-          notes.value[ex.id] = prevEl?.note || '';
-        }
       }
 
       await loadDrumDefaults(curEx.value?.id, curSetNum.value);
@@ -577,6 +579,31 @@ export const ActiveSessionView = {
       sessionLog.value.lastActiveAt = new Date().toISOString();
       await patchAppState({ activeSessionLog: plain(sessionLog.value) });
     }
+
+    // A note is saved as it is typed. Waiting for the next button press lost it
+    // whenever the page went away first (another menu page, iOS closing the app).
+    let noteTimer = null;
+    function onNoteInput(text) {
+      notes.value[curEx.value.id] = text;
+      clearTimeout(noteTimer);
+      noteTimer = setTimeout(flushNote, 300);
+    }
+    function flushNote() {
+      if (!noteTimer) return;
+      clearTimeout(noteTimer);
+      noteTimer = null;
+      return persist();
+    }
+    // The session is over: a late save would bring it back as in progress
+    function dropNoteSave() { clearTimeout(noteTimer); noteTimer = null; }
+    function onHidden() { if (document.visibilityState === 'hidden') flushNote(); }
+    document.addEventListener('visibilitychange', onHidden);
+    window.addEventListener('pagehide', flushNote);
+    onUnmounted(() => {
+      document.removeEventListener('visibilitychange', onHidden);
+      window.removeEventListener('pagehide', flushNote);
+      flushNote();
+    });
 
     // ── Exercise navigation ────────────────────────────────────────────────────
     // The picker unfolds under the title, so the stepper above it stays visible
@@ -773,6 +800,7 @@ export const ActiveSessionView = {
     // Nothing logged yet: ending means skipping the session or coming back later
     const nothingLogged = computed(() => !Object.values(completedSets.value).some(sets => sets.some(st => !st.skipped)));
     async function leaveEmpty(how) {
+      dropNoteSave();
       showEndOverlay.value = false;
       clearInterval(phaseTimer); clearInterval(sessionTimer);
       await patchAppState({ activeSessionLog: null });
@@ -794,6 +822,7 @@ export const ActiveSessionView = {
     function afterDone(answers) { afterAnswers.value = answers; showNotesStep.value = true; }
 
     async function saveAndFinish() {
+      dropNoteSave();
       const durationMin = Math.round(sessionSecs.value / 60);
       const { ui, ...logData } = sessionLog.value;
       const finalLog = plain({
@@ -825,12 +854,12 @@ export const ActiveSessionView = {
       phase, exIdx, showExList, exercises, curEx, curSets, curSetNum, totalSets, progressGroups, stepNodes, stepLines, setTrack, trackReady, ICON_TICK, ICON_CHEVRON_DOWN,
       sessionSecs, phaseSecs, fmtSecs, isWarmup,
       drumMass, drumReps, drumRpe, prevSetData,
-      notes, completedSets,
+      notes, onNoteInput, completedSets,
       showEndOverlay, nothingLogged, leaveEmpty, showNotesStep, evalPhase, evalNotes, AFTER_QUESTIONS, afterDone,
       onReady, onDone, onSkipSet, cancelExtraSet, extraSet, saveSet, backToSet, fmtLoad,
       pickerAnchor, pickerTop, picking, togglePicker, closePicker,
       goToExercise, askEndSession, startEval, saveAndFinish,
-      getPrevSetForExercise, getPrevExLog, setRows, setRowsEl,
+      getPrevSetForExercise, setRows, setRowsEl,
     };
   },
   template: `
@@ -962,7 +991,7 @@ export const ActiveSessionView = {
         <!-- Sticky note area -->
         <div class="note-area">
           <p class="label mb-1">Note</p>
-          <textarea :value="notes[curEx?.id]||''" @input="notes[curEx.id]=$event.target.value" placeholder="Add a note for this exercise…"></textarea>
+          <textarea :value="notes[curEx?.id]||''" @input="onNoteInput($event.target.value)" placeholder="Add a note for this exercise…"></textarea>
         </div>
 
         <!-- MAIN exercise controls, pinned to the bottom like the setup footer -->
