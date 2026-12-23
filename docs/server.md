@@ -20,6 +20,16 @@ users who turn on sync (below).
   while the fresh copy loads; offline they stay readable.
 - Admins (`ADMIN_EMAILS` secret) may delete anyone's songs and events.
 
+## Invites
+
+Settings → Profile → Invite a friend. A member sends a friend's e-mail
+address; admins (`ADMIN_EMAILS`) see the request there, add the address to the
+Access policy by hand and tap "Added". The table never grants access by
+itself. At most five requests of one member wait at a time.
+
+Before the first deploy with this: `npx wrangler d1 migrations apply gymus-eu
+--remote`.
+
 ## Workout sync
 
 Opt-in per user and per device (Settings → Sync). `sync.js` copies; IndexedDB

@@ -9,10 +9,11 @@
 // is kept on the server when there is one, so every device of yours shows it.
 
 import { ACCENTS, readAppearance, setAppearance } from './appearance.js';
-import { social, ready, saveDisplayName, LIMITS } from './social.js';
+import { social, refreshMe, saveDisplayName, LIMITS } from './social.js';
 import { ImportExportView } from './setup.js';
 import { SyncView, DeleteDataView, PasskeyView } from './sync-view.js';
 import { sync } from './sync.js';
+import { InviteView } from './invite-view.js';
 import { REST_CHOICES, readRestReminder, saveRestReminder, primeSound, playRestSound } from './sound.js';
 
 const { ref, computed, watch, onUnmounted } = Vue;
@@ -24,13 +25,13 @@ const THEMES = [
 ];
 
 // Settings that open a page of their own
-const TITLES = { rest: 'Rest reminder', sync: 'Sync', backup: 'Backup & restore', wipe: 'Delete server data', passkey: 'Passkey' };
+const TITLES = { rest: 'Rest reminder', sync: 'Sync', backup: 'Backup & restore', wipe: 'Delete server data', passkey: 'Passkey', invite: 'Invite a friend' };
 
 const restLabel = secs => `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
 
 export const SettingsView = {
   props: { activeTemplateId: { type: Number, default: null }, startPage: { type: String, default: '' } },
-  components: { ImportExportView, SyncView, DeleteDataView, PasskeyView },
+  components: { ImportExportView, SyncView, DeleteDataView, PasskeyView, InviteView },
   setup(props) {
     const page = ref(props.startPage);   // '' = the list, else a row id
     // Remembered across the sign-in page (social.js)
@@ -59,7 +60,7 @@ export const SettingsView = {
 
     // Name: saves itself shortly after typing stops, on Enter and when leaving
     // the field or the page
-    ready();
+    refreshMe();   // the name, and for an admin the requests waiting
     const name = ref(social.displayName);
     const nameState = ref('');      // '' | 'saving' | 'saved' | error text
     let editing = false, timer = 0;
@@ -150,6 +151,11 @@ export const SettingsView = {
               <span class="pref-name">Passkey</span>
               <svg class="pref-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
             </button>
+            <button v-if="social.status && social.status !== 'local'" class="pref-row" @click="open('invite')">
+              <span class="pref-name">Invite a friend</span>
+              <span v-if="social.admin && social.invitesWaiting" class="pref-value">{{ social.invitesWaiting }} waiting</span>
+              <svg class="pref-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+            </button>
           </div>
           <p :class="['pref-foot', nameFailed && 'text-danger']">{{ nameNote }}</p>
         </section>
@@ -205,6 +211,8 @@ export const SettingsView = {
         <DeleteDataView v-else-if="page === 'wipe'" />
 
         <PasskeyView v-else-if="page === 'passkey'" />
+
+        <InviteView v-else-if="page === 'invite'" />
 
         <ImportExportView v-else-if="page === 'backup'" :active-template-id="activeTemplateId" />
 

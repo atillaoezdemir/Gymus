@@ -47,6 +47,7 @@ export const social = reactive({
   displayName: store.get(NAME_KEY) || '',
   joined: store.get(JOINED_KEY) === '1',
   syncOn: false,          // this account has agreed to sync (from the server)
+  invitesWaiting: 0,      // admins only: friend requests to answer
   // After the account's data was deleted: forget the name and the cached lists
   // here too, or the next start would send the name up again
   forgetProfile() {
@@ -228,6 +229,7 @@ function applyMe(me) {
   else if (social.displayName) serverBackend.saveProfile({ displayName: social.displayName }).catch(() => { });
   setJoined(!!me.boardJoined);
   social.syncOn = !!me.syncOn;
+  social.invitesWaiting = me.invitesWaiting || 0;
 }
 
 async function checkServer() {

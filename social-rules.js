@@ -2,7 +2,8 @@
 // Leaderboard. Shared by the app (social.js) and the server (worker/index.js),
 // so both sides accept exactly the same input. No browser or server APIs here.
 
-export const LIMITS = { displayName: 40, title: 120, artist: 120, place: 120, link: 500, note: 500 };
+export const LIMITS = { displayName: 40, title: 120, artist: 120, place: 120, link: 500, note: 500, email: 254 };
+export const MAX_WAITING_INVITES = 5;
 
 const trimTo = (v, max) => String(v ?? '').trim().slice(0, max);
 
@@ -59,6 +60,14 @@ export function validateLeaderboardRow(input = {}) {
   // A week has 10,080 minutes; nobody logs more than a few workouts a day
   if (!(value.minutes >= 0 && value.minutes <= 10080)) return { error: 'Bad training time.' };
   if (!(value.workouts >= 0 && value.workouts <= 50)) return { error: 'Bad workout count.' };
+  return { value };
+}
+
+export function validateInvite(input = {}) {
+  const value = { email: String(input.email ?? '').trim().toLowerCase() };
+  if (value.email.length > LIMITS.email || !/^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(value.email)) {
+    return { error: 'That is not an e-mail address.' };
+  }
   return { value };
 }
 

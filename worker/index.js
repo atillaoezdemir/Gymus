@@ -6,10 +6,11 @@
 // paths are the app's static files, served by the assets binding.
 //
 // Responses use the same shapes as the app's local backend (social.js).
-// Users are identified by a random id; e-mails never leave the server.
+// Users are identified by a random id. E-mails stay on the server, except that
+// an admin sees who asked for an invite (if they have no name) and for whom.
 
 import {
-  validateMusicPost, validateEvent, validateRsvp, validateLeaderboardRow, validateProfile,
+  validateMusicPost, validateEvent, validateRsvp, validateLeaderboardRow, validateProfile, validateInvite, MAX_WAITING_INVITES,
 } from '../social-rules.js';
 import { validateChanges, SYNC_LIMITS } from '../sync-rules.js';
 
@@ -141,7 +142,10 @@ async function handleApi(request, env, url) {
   // Profile: the name and the leaderboard choice follow the user to every device
   if (path === '/api/me' && method === 'GET') {
     const row = await db.prepare('SELECT display_name, board_joined, sync_epoch FROM users WHERE id = ?').bind(me).first();
-    return json({ userId: me, admin, displayName: row?.display_name || '', boardJoined: !!row?.board_joined, syncOn: !!row?.sync_epoch });
+    // Only an admin is told that requests are waiting
+    const invitesWaiting = admin
+      ? await db.prepare("SELECT COUNT(*) AS n FROM invites WHERE status = 'waiting'").first('n') : 0;
+    return json({ userId: me, admin, displayName: row?.display_name || '', boardJoined: !!row?.board_joined, syncOn: !!row?.sync_epoch, invitesWaiting });
   }
   if (path === '/api/me' && method === 'PUT') {
     const { value, error } = validateProfile(await body());
@@ -200,11 +204,49 @@ async function handleApi(request, env, url) {
     return json({ ok: true });
   }
 
+  // Friends to be let in (see migrations/0004_invites.sql). A member sees their
+  // own requests; an admin sees all, with who asked.
+  if (path === '/api/invites' && method === 'GET') {
+    const { results } = await db.prepare(
+      `SELECT i.id, i.email, i.status, i.requester_id = ?1 AS mine,
+              COALESCE(NULLIF(u.display_name, ''), u.email) AS by
+       FROM invites i JOIN users u ON u.id = i.requester_id
+       WHERE ?2 OR i.requester_id = ?1 ORDER BY i.created_at DESC LIMIT 100`).bind(me, admin ? 1 : 0).all();
+    return json({ invites: results.map(r => ({ ...r, mine: !!r.mine })) });
+  }
+  if (path === '/api/invites' && method === 'POST') {
+    const { value, error } = validateInvite(await body());
+    if (error) return fail(400, error);
+    const waiting = await db.prepare("SELECT COUNT(*) AS n FROM invites WHERE requester_id = ? AND status = 'waiting'")
+      .bind(me).first('n');
+    if (waiting >= MAX_WAITING_INVITES) return fail(429, 'You have several requests waiting already.');
+    // Asking again after a no puts it back in the queue
+    await db.prepare(
+      `INSERT INTO invites (id, requester_id, email, created_at) VALUES (?, ?, ?, ?)
+       ON CONFLICT (requester_id, email) DO UPDATE SET status = 'waiting', created_at = excluded.created_at
+       WHERE invites.status = 'declined'`)
+      .bind(crypto.randomUUID(), me, value.email, now()).run();
+    return json({ ok: true }, 201);
+  }
+  if ((m = path.match(/^\/api\/invites\/([\w-]+)$/)) && method === 'PUT') {
+    if (!admin) return fail(403, 'Not allowed.');
+    const { status } = await body();
+    if (status !== 'added' && status !== 'declined') return fail(400, 'Unknown answer.');
+    const res = await db.prepare('UPDATE invites SET status = ? WHERE id = ?').bind(status, m[1]).run();
+    return res.meta.changes ? json({ ok: true }) : fail(404, 'That request is gone.');
+  }
+  if ((m = path.match(/^\/api\/invites\/([\w-]+)$/)) && method === 'DELETE') {
+    const res = await db.prepare('DELETE FROM invites WHERE id = ? AND (requester_id = ? OR ?)')
+      .bind(m[1], me, admin ? 1 : 0).run();
+    return res.meta.changes ? json({ ok: true }) : fail(404, 'Not found or not yours.');
+  }
+
   // Everything this user put on the server. The e-mail row stays while the
   // address is on the Access list.
   if (path === '/api/me/data' && method === 'DELETE') {
     await db.batch([
       db.prepare('DELETE FROM records WHERE user_id = ?').bind(me),
+      db.prepare('DELETE FROM invites WHERE requester_id = ?').bind(me),
       db.prepare('DELETE FROM music_posts WHERE user_id = ?').bind(me),
       db.prepare('DELETE FROM event_rsvps WHERE user_id = ?').bind(me),
       db.prepare('DELETE FROM events WHERE creator_id = ?').bind(me),

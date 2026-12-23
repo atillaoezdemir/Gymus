@@ -24,6 +24,7 @@ const ASSET_URLS = [
   'social-ui.js',
   'settings.js',
   'body.js',
+  'invite-view.js',
   'music.js',
   'events.js',
   'leaderboard.js',
