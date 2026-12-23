@@ -149,7 +149,7 @@ export const ImportExportView = {
   setup() {
     const counts = ref(null);
     const exported = ref(false);
-    Promise.all([db.programs.count(), db.sessionLogs.count(), db.measurements.count()])
+    Promise.all([db.programs.count(), db.sessionLogs.count(), db.measurements.where('date').above('0000-00-00').count()])
       .then(([programs, logs, measured]) => { counts.value = { programs, logs, measured }; });
     const hasData = computed(() => !!counts.value && (counts.value.programs > 0 || counts.value.logs > 0 || counts.value.measured > 0));
 

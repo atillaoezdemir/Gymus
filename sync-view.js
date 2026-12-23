@@ -78,7 +78,7 @@ export const SyncView = {
 
       <template v-else-if="!sync.on">
         <div class="card sync-terms">
-          <p><strong>What is saved:</strong> your programme, body measurements and logged workouts, including check-in answers (sleep, recovery, pain, stress, motivation) and notes.</p>
+          <p><strong>What is saved:</strong> your programme, body measurements (with height and sex) and logged workouts, including check-in answers (sleep, recovery, pain, stress, motivation) and notes.</p>
           <p><strong>Where:</strong> on a Cloudflare server, tied to your e-mail address.</p>
           <p><strong>Who sees it:</strong> other members can't. The person who runs this Gymus can technically read the database.</p>
           <p><strong>Your choice:</strong> Gymus works without sync. You can turn it off here, and delete the server copy under Settings → Data.</p>

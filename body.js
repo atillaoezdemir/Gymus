@@ -3,6 +3,9 @@
 //
 // One entry per day in db.measurements: { id, date: 'YYYY-MM-DD', values }.
 // Only what was filled in is stored.
+//
+// Height and sex, needed for the body fat estimate, sit in the same table under
+// a day that never happens (PROFILE), so sync and backup carry them along.
 
 import { db } from './db.js';
 import { onSynced, sync, syncSoon } from './sync.js';
@@ -37,6 +40,20 @@ const keys = p => p.sides
   ? [{ id: p.id + 'L', side: 'L', name: p.label + ' (left)' }, { id: p.id + 'R', side: 'R', name: p.label + ' (right)' }]
   : [{ id: p.id, side: '', name: p.label }];
 const FIELDS = PARTS.flatMap(keys);
+
+const PROFILE = '0000-00-00';
+
+// U.S. Navy circumference method (Hodgdon & Beckett), metric, in per cent.
+// Null when a measurement is missing or the numbers make no sense.
+function bodyFat(v, { height, female }) {
+  const girth = female ? v.waist + v.hips - v.neck : v.waist - v.neck;
+  if (!(height > 0 && girth > 0)) return null;
+  const density = female
+    ? 1.29579 - 0.35004 * Math.log10(girth) + 0.22100 * Math.log10(height)
+    : 1.0324 - 0.19077 * Math.log10(girth) + 0.15456 * Math.log10(height);
+  const fat = 495 / density - 450;
+  return fat >= 2 && fat <= 60 ? Math.round(fat * 10) / 10 : null;
+}
 
 const ICON_INFO = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v5.5"/><circle cx="12" cy="7.6" r="0.6" fill="currentColor"/></svg>`;
 
@@ -76,7 +93,60 @@ export const BodyView = {
     const sure = ref(false);         // delete asked once
     const error = ref('');
 
-    const load = async () => { entries.value = await db.measurements.orderBy('date').toArray(); };
+    const height = ref('');
+    const female = ref(false);
+    const profile = ref({ height: 0, female: false });
+
+    const load = async () => {
+      const all = await db.measurements.orderBy('date').toArray();
+      profile.value = { height: 0, female: false, ...all.find(e => e.date === PROFILE)?.values };
+      height.value = String(profile.value.height || '');
+      female.value = !!profile.value.female;
+      entries.value = all.filter(e => e.date !== PROFILE);
+    };
+
+    async function saveProfile() {
+      const n = Number(height.value.trim().replace(',', '.'));
+      const ok = n >= 100 && n <= 250;
+      error.value = height.value.trim() && !ok ? 'Height is in cm, for example 178.' : '';
+      const values = { height: ok ? Math.round(n * 10) / 10 : 0, female: female.value };
+      if (values.height === profile.value.height && values.female === profile.value.female) return;
+      const id = (await db.measurements.where('date').equals(PROFILE).first())?.id;
+      await db.measurements.put({ date: PROFILE, values, ...(id != null ? { id } : {}) });
+      profile.value = values;
+      syncSoon();
+    }
+    const setSex = f => { female.value = f; saveProfile(); };
+
+    // Estimate per day, for the entries that have what it takes
+    const fats = computed(() => new Map((entries.value || [])
+      .map(e => [e.date, bodyFat(e.values, profile.value)]).filter(([, fat]) => fat != null)));
+    const fatRow = computed(() => {
+      const points = [...fats.value].map(([date, value]) => ({ date, value }));
+      if (!points.length) return null;
+      const last = points[points.length - 1], previous = points[points.length - 2];
+      const x = {
+        id: 'fat', side: '', points, last,
+        delta: previous ? change(previous.value, last.value) : '',
+        total: points.length > 2 ? change(points[0].value, last.value) : '',
+      };
+      const weight = entries.value.find(e => e.date === last.date).values.weight;
+      const kg = weight ? Math.round(weight * last.value) / 100 : 0;
+      return {
+        id: 'fat', label: 'Body fat', unit: '%', series: lines([x]),
+        days: [...points].reverse().map(p => ({ date: p.date, values: [p.value] })),
+        chart: points.length > 1, total: !!x.total,
+        how: 'An estimate from height, neck and waist' + (profile.value.female ? ' and hips' : '')
+          + ' (U.S. Navy method). It can be several points off; watch the change more than the number.'
+          + (kg ? ` At the last weight: about ${Math.round(kg * 10) / 10} kg fat, ${Math.round((weight - kg) * 10) / 10} kg lean.` : ''),
+      };
+    });
+    // Why there is no estimate yet
+    const fatNeeds = computed(() => {
+      if (fatRow.value || !entries.value?.length) return '';
+      if (!profile.value.height) return 'Add your height to see an estimate of body fat.';
+      return 'For a body fat estimate, measure neck and waist' + (profile.value.female ? ' and hips.' : '.');
+    });
     onMounted(load);
     onUnmounted(onSynced(load));
 
@@ -109,6 +179,7 @@ export const BodyView = {
         total: series.some(x => x.total),
       };
     }).filter(Boolean));
+    const shown = computed(() => fatRow.value ? [fatRow.value, ...rows.value] : rows.value);
 
     const history = computed(() => [...(entries.value || [])].reverse());
 
@@ -165,7 +236,7 @@ export const BodyView = {
     }
 
     return {
-      PARTS, keys, ICON_INFO, sync, entries, form, open, info, sure, error, latest, since, rows, history, filled,
+      PARTS, keys, ICON_INFO, shown, fats, fatNeeds, height, female, saveProfile, setSex, sync, entries, form, open, info, sure, error, latest, since, rows, history, filled,
       before, edit, close, save, remove, showDate, today,
     };
   },
@@ -213,9 +284,29 @@ export const BodyView = {
         <p class="pref-foot mb-4">{{ latest ? 'Last measured ' + since + '.' : 'Measure every couple of months to see how each part changes.' }}</p>
         <button class="btn btn-primary mb-4" @click="edit()">New measurement</button>
 
-        <template v-if="rows.length">
+        <div class="pref-list mb-4">
+          <label class="pref-row pref-row--static">
+            <span class="pref-name">Height</span>
+            <span class="body-box">
+              <input type="text" inputmode="decimal" autocomplete="off" maxlength="5" placeholder="—"
+                v-model="height" @change="saveProfile" @keyup.enter="$event.target.blur()">
+            </span>
+            <span class="body-unit">cm</span>
+          </label>
+          <div class="pref-row pref-row--static">
+            <span class="pref-name">Sex</span>
+            <div class="seg seg--sm pref-seg" v-seg role="group" aria-label="Sex, for the body fat formula">
+              <button :class="['seg-btn', !female && 'active']" @click="setSex(false)">Male</button>
+              <button :class="['seg-btn', female && 'active']" @click="setSex(true)">Female</button>
+            </div>
+          </div>
+        </div>
+        <p v-if="error" class="pref-foot text-danger mb-4">{{ error }}</p>
+        <p v-if="fatNeeds" class="pref-foot mb-4">{{ fatNeeds }}</p>
+
+        <template v-if="history.length">
           <div class="pref-list">
-            <template v-for="r in rows" :key="r.id">
+            <template v-for="r in shown" :key="r.id">
               <button class="pref-row" :aria-expanded="open === r.id" @click="open = open === r.id ? '' : r.id; info = ''">
                 <span class="pref-name">{{ r.label }}</span>
                 <span class="body-values">
@@ -243,7 +334,7 @@ export const BodyView = {
                   <span>Since the first</span><b v-for="x in r.series" :key="x.id">{{ x.total || '—' }}</b>
                 </p>
                 <button type="button" class="body-where" :aria-expanded="info === r.id" @click="info = info === r.id ? '' : r.id">
-                  <span v-html="ICON_INFO"></span> Where to measure
+                  <span v-html="ICON_INFO"></span> {{ r.id === 'fat' ? 'How this is worked out' : 'Where to measure' }}
                 </button>
                 <p v-if="info === r.id" class="body-how body-how--inline">{{ r.how }}</p>
               </div>
@@ -254,7 +345,7 @@ export const BodyView = {
           <div class="pref-list">
             <button v-for="e in history" :key="e.id" class="pref-row" @click="edit(e)">
               <span class="pref-name">{{ showDate(e.date) }}</span>
-              <span class="pref-value">Edit</span>
+              <span class="pref-value">{{ fats.has(e.date) ? fats.get(e.date) + ' % fat' : 'Edit' }}</span>
             </button>
           </div>
         </template>
