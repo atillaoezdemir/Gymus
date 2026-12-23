@@ -181,9 +181,11 @@ async function loadOwnNames() {
 
 // While a name is being typed, its whole card stays in view just above the pinned
 // footer or the keyboard: the page slides up only as far as the card needs, and
-// back down as the suggestions get fewer. One card is followed at a time.
+// back down as the suggestions get fewer. Under the last card "Add exercise" stays
+// in view too; onRows tells how many suggestions fit. One card is followed at a time.
+const ROW = 45, MAX_ROWS = 4;   // .ex-suggest button height
 let follower = null;
-function followCard(card) {
+function followCard(card, onRows) {
   const scroller = card.closest('.main-content');
   if (!scroller) return null;
   const start = scroller.scrollTop;
@@ -213,9 +215,12 @@ function followCard(card) {
     }
     const at = scroller.scrollTop;
     const natural = Math.max(0, scroller.scrollHeight - room.offsetHeight - scroller.clientHeight);
-    // Done with the last card: "Add exercise" right below it is the likely next step
-    const below = releasedAt && adder ? adder.getBoundingClientRect() : null;
+    const below = adder?.getBoundingClientRect();
     const end = below && below.top >= box.bottom && below.top - box.bottom < 40 ? below.bottom : box.bottom;
+    const list = card.querySelector('.ex-suggest');
+    const listSpace = list ? list.offsetHeight + parseFloat(getComputedStyle(list).marginTop) : 0;
+    const spare = bottom - top - 2 * GAP - (end - box.top - listSpace) - 8;
+    if (!releasedAt) onRows(Math.min(MAX_ROWS, Math.max(1, Math.floor(spare / ROW))));
     const showBottom = at + end + GAP - bottom;
     const showTop = at + box.top - GAP - top;       // a card taller than the view keeps its name visible
     const target = Math.max(0, Math.min(Math.max(Math.min(base, natural), showBottom), showTop));
@@ -273,7 +278,8 @@ const ExerciseNameField = {
   setup(props, { emit }) {
     const typing = ref(false);
     const input = ref(null);
-    const matches = computed(() => typing.value ? suggestExercises(props.modelValue || '', ownNames.value) : []);
+    const rows = ref(MAX_ROWS);
+    const matches = computed(() => typing.value ? suggestExercises(props.modelValue || '', ownNames.value, rows.value) : []);
     function onInput(e) { typing.value = true; emit('update:modelValue', e.target.value); }
     function choose(name) {
       emit('update:modelValue', name);
@@ -281,21 +287,22 @@ const ExerciseNameField = {
       input.value.blur();
     }
     let following = null;
-    function onFocus() { following = followCard(input.value.closest('.card')); }
-    function onBlur() { typing.value = false; following?.release(); following = null; }
+    function onFocus() { following = followCard(input.value.closest('.card'), n => { rows.value = n; }); }
+    function hide() { typing.value = false; }
+    function onBlur() { hide(); following?.release(); following = null; }
     onMounted(() => { if (props.autofocus) input.value.focus({ preventScroll: true }); });
-    return { typing, input, matches, onInput, choose, onFocus, onBlur };
+    return { ROW, input, matches, onInput, choose, hide, onFocus, onBlur };
   },
   template: `
     <div class="ex-name">
       <div class="flex items-center">
         <input ref="input" class="ex-name-input" :value="modelValue" placeholder="Exercise name" aria-label="Exercise name"
           autocomplete="off" autocorrect="off" enterkeyhint="done"
-          @input="onInput" @focus="onFocus" @blur="onBlur" @keydown.enter="$event.target.blur()" @keydown.esc="typing=false" />
+          @input="onInput" @focus="onFocus" @blur="onBlur" @keydown.enter="$event.target.blur()" @keydown.esc="hide" />
         <slot></slot>
       </div>
       <!-- mousedown.prevent keeps the field focused, so the list is still there for the click -->
-      <div class="ex-suggest" :style="{ height: matches.length * 45 + 'px', marginTop: matches.length ? '8px' : 0 }" @mousedown.prevent>
+      <div class="ex-suggest" :style="{ height: matches.length * ROW + 'px', marginTop: matches.length ? '8px' : 0 }" @mousedown.prevent>
         <button v-for="name in matches" :key="name" type="button" @click="choose(name)">{{ name }}</button>
       </div>
     </div>
