@@ -20,7 +20,7 @@ import { SYNC_LIMITS } from './sync-rules.js';
 
 const { reactive, watch } = Vue;
 
-const STATE = '_state';   // { key, on, off, owner, epoch, cursor, preferLocal, lastAt }
+const STATE = '_state';   // { key, on, off, owner, epoch, cursor, preferLocal, keepProgramme, lastAt }
 
 // state: 'idle' | 'syncing' | 'offline' | 'signed-out' | 'other-account' | 'error'
 export const sync = reactive({ on: false, state: 'idle', lastAt: null, error: '' });
@@ -136,7 +136,7 @@ const tables = () => [db.programs, db.sessionTemplates, db.sessionLogs, db.appSt
 // if it had synced that document before (it is the newer edit); on a first sync
 // the account wins, unless a backup was just restored here.
 // Returns null if a workout is in progress, else whether anything changed.
-function merge(records, preferLocal) {
+function merge(records, preferLocal, keepProgramme) {
   return db.transaction('rw', tables(), async () => {
     if ((await db.appState.get(1))?.activeSessionLog) return null;
     const local = await localDocs();
@@ -159,7 +159,8 @@ function merge(records, preferLocal) {
       try { doc = JSON.parse(r.data); } catch { continue; }
       const theirs = fingerprint(stable(doc));
       const changedHere = here !== last;
-      if (here === theirs || (changedHere && (last || preferLocal))) {
+      const keepHere = preferLocal || (keepProgramme && r.id === 'programme');
+      if (here === theirs || (changedHere && (last || keepHere))) {
         await db.syncMeta.put({ key: r.id, hash: theirs });
         continue;
       }
@@ -236,9 +237,9 @@ async function round() {
     if (!res.more) break;
   }
 
-  const changed = await merge(records, !!state.preferLocal);
+  const changed = await merge(records, !!state.preferLocal, !!state.keepProgramme);
   if (changed === null) { sync.state = 'idle'; return false; }   // a workout started meanwhile
-  await writeState({ cursor, preferLocal: false });
+  await writeState({ cursor, preferLocal: false, keepProgramme: false });
 
   // Upload
   for (const batch of batches(await pending())) {
@@ -323,7 +324,30 @@ async function joinSync() {
 
 // ── Turning it on and off ────────────────────────────────────────────────────
 
-export async function turnOnSync() {
+// Session names and exercises, enough to tell two programmes apart
+const outline = (name, templates) => ({
+  name,
+  sessions: templates.map(t => t.name),
+  signature: JSON.stringify(templates.map(t => [t.name, (t.exercises || []).map(e => [e.name, e.defaultSets])])),
+});
+
+// When this phone and the account hold different programmes: both, so the user
+// can choose. Otherwise null, and there is nothing to ask.
+export async function programmeConflict() {
+  const state = await db.appState.get(1);
+  const program = state?.activeProgramId ? await db.programs.get(state.activeProgramId) : null;
+  if (!program) return null;
+  const { data } = await api('/sync/programme');
+  if (!data) return null;
+  const theirs = JSON.parse(data);
+  const mine = await db.sessionTemplates.where('programId').equals(program.id).sortBy('sessionIndex');
+  const phone = outline(program.name, mine);
+  const account = outline(theirs.name, theirs.templates || []);
+  return phone.signature === account.signature ? null : { phone, account };
+}
+
+// keep: 'account' or 'phone', once the user chose between two programmes
+export async function turnOnSync(keep) {
   await ready();
   const { userId } = await api('/sync/consent', { method: 'POST' });
   const state = await readState();
@@ -332,6 +356,11 @@ export async function turnOnSync() {
     throw new Error("This phone's workouts belong to another account.");
   }
   await writeState({ on: true, off: false });
+  if (keep) {
+    // Compare from the start, so the choice applies even if this phone synced before
+    await db.syncMeta.delete('programme');
+    await writeState({ cursor: 0, keepProgramme: keep === 'phone' });
+  }
   sync.on = true;
   social.syncOn = true;
   await syncNow();

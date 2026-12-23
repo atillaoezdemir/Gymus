@@ -1,14 +1,16 @@
 // sync-view.js — Settings → Sync: the consent, the status and the way out.
 
-import { social, ready, signIn } from './social.js';
-import { sync, turnOnSync, turnOffSync, syncNow, deleteServerData } from './sync.js';
+import { social, refreshMe, signIn } from './social.js';
+import { sync, turnOnSync, turnOffSync, syncNow, deleteServerData, programmeConflict } from './sync.js';
 import { saveBackup } from './setup.js';
 
-const { ref, computed } = Vue;
+const { ref, computed, watch } = Vue;
 
 export const SyncView = {
   setup() {
-    ready();
+    // Ask afresh: whether the account already syncs decides what is shown
+    const checked = ref(false);
+    refreshMe().finally(() => { checked.value = true; });
     const busy = ref(false);
     const error = ref('');
     const saved = ref(false);
@@ -21,7 +23,17 @@ export const SyncView = {
       try { await task(); } catch (err) { error.value = err?.message || 'That did not work.'; }
       busy.value = false;
     }
-    const turnOn = () => run(async () => { deleted.value = false; await turnOnSync(); });
+    // Joining an account that syncs, with a programme already here: compare first
+    const conflict = ref(undefined);   // undefined: not looked yet
+    const keep = ref('');
+    async function compare() {
+      error.value = '';
+      try { conflict.value = await programmeConflict(); }
+      catch (err) { error.value = err?.message || 'Could not reach your account.'; }
+    }
+    watch(() => checked.value && social.status === 'server' && social.syncOn && !sync.on,
+      joining => { if (joining) { conflict.value = undefined; keep.value = ''; compare(); } }, { immediate: true });
+    const turnOn = () => run(async () => { deleted.value = false; await turnOnSync(keep.value || undefined); });
     const backup = () => run(async () => { await saveBackup(); saved.value = true; });
     const remove = () => run(async () => { await deleteServerData(); confirmDelete.value = false; deleted.value = true; });
 
@@ -35,7 +47,7 @@ export const SyncView = {
     });
     const signedOut = computed(() => social.status === 'signed-out' || sync.state === 'signed-out');
 
-    return { social, sync, signIn, busy, error, saved, confirmDelete, deleted, turnOn, turnOffSync, syncNow, backup, remove, status, signedOut };
+    return { social, sync, signIn, checked, conflict, keep, compare, busy, error, saved, confirmDelete, deleted, turnOn, turnOffSync, syncNow, backup, remove, status, signedOut };
   },
   template: `
     <div>
@@ -47,13 +59,27 @@ export const SyncView = {
       </template>
 
       <!-- Still asking the server who this is -->
-      <template v-else-if="!social.status"></template>
+      <template v-else-if="!checked"></template>
 
       <!-- Agreed before, on another device: nothing to read again -->
       <template v-else-if="!sync.on && social.syncOn">
-        <p class="pref-foot mb-4">Your account already syncs. Turn it on for this phone too: the programme on your account replaces the one here, and workouts from both are kept.</p>
+        <template v-if="conflict">
+          <p class="pref-foot mb-4">Your account and this phone have different programmes. Which one do you want to keep? Workouts from both are kept either way.</p>
+          <div class="pref-list mb-2" role="radiogroup" aria-label="Programme to keep">
+            <button v-for="id in ['account', 'phone']" :key="id" class="pref-row sync-choice" role="radio" :aria-checked="keep === id" @click="keep = id">
+              <span class="pref-name">
+                {{ id === 'account' ? 'On your account' : 'On this phone' }}
+                <span class="sync-choice-sessions">{{ conflict[id].sessions.join(' · ') }}</span>
+              </span>
+              <span :class="['sync-radio', keep === id && 'on']" aria-hidden="true"></span>
+            </button>
+          </div>
+          <p v-if="keep" class="pref-foot mb-4">{{ keep === 'account' ? 'The programme on this phone is removed.' : 'The programme on your account, and on your other devices, is replaced.' }}</p>
+        </template>
+        <p v-else class="pref-foot mb-4">Your account already syncs. Turn it on for this phone too.</p>
         <button class="btn btn-outline btn-sm mb-2" :disabled="busy" @click="backup">{{ saved ? 'Backup saved' : 'Save a backup first' }}</button>
-        <button class="btn btn-primary" :disabled="busy" @click="turnOn">Turn on for this phone</button>
+        <button v-if="conflict === undefined && error" class="btn btn-primary" @click="compare">Try again</button>
+        <button v-else class="btn btn-primary" :disabled="busy || conflict === undefined || (!!conflict && !keep)" @click="turnOn">Turn on for this phone</button>
       </template>
 
       <template v-else-if="!sync.on">
@@ -65,7 +91,6 @@ export const SyncView = {
         </div>
         <button class="btn btn-outline btn-sm mb-2" :disabled="busy" @click="backup">{{ saved ? 'Backup saved' : 'Save a backup first' }}</button>
         <button class="btn btn-primary" :disabled="busy" @click="turnOn">I agree, turn on sync</button>
-        <p class="pref-foot">If your account already has a programme, it replaces the one on this phone. Workouts from both are kept.</p>
         <p v-if="deleted" class="pref-foot">The server copy is deleted. Everything on this phone is still here.</p>
       </template>
 

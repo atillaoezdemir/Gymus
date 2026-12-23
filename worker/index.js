@@ -148,6 +148,12 @@ async function handleApi(request, env, url) {
       .bind(now(), crypto.randomUUID(), me).run();
     return json({ ok: true, userId: me });
   }
+  // Just the account's programme, to compare before a phone joins
+  if (path === '/api/sync/programme' && method === 'GET') {
+    const data = await db.prepare(
+      `SELECT data FROM records WHERE user_id = ? AND id = 'programme' AND deleted = 0`).bind(me).first('data');
+    return json({ data: data || null });
+  }
   if (path === '/api/sync' && method === 'GET') {
     const since = Number(url.searchParams.get('since') || 0);
     if (!Number.isSafeInteger(since) || since < 0) return fail(400, 'Bad cursor.');

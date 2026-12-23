@@ -26,7 +26,8 @@ Opt-in per user and per device (Settings → Sync). `sync.js` copies; IndexedDB
 stays what the app reads.
 
 - Consent is per account, asked once. Another device of theirs starts by
-  itself when it has no programme, and asks in one line when it has one.
+  itself when it has no programme, and asks in one line when it has one. If
+  the two programmes differ, the user picks which to keep; workouts merge.
 - One document for the programme, one per logged workout, stored as the app's
   JSON in `records`. A device asks for what changed since its cursor, then
   uploads what differs from the fingerprints in its `syncMeta` table.
