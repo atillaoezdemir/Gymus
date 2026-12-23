@@ -65,7 +65,7 @@ The interface is designed for use mid-workout: a warm off-white palette with mut
 
 ## Getting started
 
-**Live app: <https://atillaoezdemir.github.io/Gymus/>**
+**Live app: <https://gymus.communal-fitness.workers.dev>**
 
 1. Open the link above in **Safari** on your iPhone.
 2. Tap **Share → Add to Home Screen**.
