@@ -11,7 +11,7 @@
 import { ACCENTS, readAppearance, setAppearance } from './appearance.js';
 import { social, ready, saveDisplayName, LIMITS } from './social.js';
 import { ImportExportView } from './setup.js';
-import { SyncView } from './sync-view.js';
+import { SyncView, DeleteDataView } from './sync-view.js';
 import { sync } from './sync.js';
 import { REST_CHOICES, readRestReminder, saveRestReminder, primeSound, playRestSound } from './sound.js';
 
@@ -24,13 +24,13 @@ const THEMES = [
 ];
 
 // Settings that open a page of their own
-const TITLES = { rest: 'Rest reminder', sync: 'Sync', backup: 'Backup & restore' };
+const TITLES = { rest: 'Rest reminder', sync: 'Sync', backup: 'Backup & restore', wipe: 'Delete server data' };
 
 const restLabel = secs => `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
 
 export const SettingsView = {
   props: { activeTemplateId: { type: Number, default: null }, startPage: { type: String, default: '' } },
-  components: { ImportExportView, SyncView },
+  components: { ImportExportView, SyncView, DeleteDataView },
   setup(props) {
     const page = ref(props.startPage);   // '' = the list, else a row id
     const open = id => { page.value = id; window.scrollTo(0, 0); };
@@ -92,7 +92,7 @@ export const SettingsView = {
     const nameFailed = computed(() => !!nameState.value && !['saving', 'saved'].includes(nameState.value));
 
     return {
-      page, open, back, TITLES, sync,
+      page, open, back, TITLES, sync, social,
       THEMES, accents: ACCENTS, appearance, accent, setTheme, setAccent,
       rest, restChoices, restLabel, setRest, toggleRest, trySound, soundFailed,
       name, nameNote, nameFailed, onNameInput, onNameBlur, LIMITS,
@@ -159,6 +159,10 @@ export const SettingsView = {
               <span class="pref-name">Backup &amp; restore</span>
               <svg class="pref-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
             </button>
+            <button v-if="social.status && social.status !== 'local'" class="pref-row" @click="open('wipe')">
+              <span class="pref-name">Delete server data</span>
+              <svg class="pref-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+            </button>
           </div>
         </section>
       </template>
@@ -190,6 +194,8 @@ export const SettingsView = {
         </template>
 
         <SyncView v-else-if="page === 'sync'" />
+
+        <DeleteDataView v-else-if="page === 'wipe'" />
 
         <ImportExportView v-else-if="page === 'backup'" :active-template-id="activeTemplateId" />
 

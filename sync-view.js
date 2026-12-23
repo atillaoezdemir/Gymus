@@ -1,8 +1,7 @@
 // sync-view.js — Settings → Sync: the consent and the status.
 
 import { social, refreshMe, signIn } from './social.js';
-import { sync, turnOnSync, turnOffSync, syncNow, programmeConflict } from './sync.js';
-import { saveBackup } from './setup.js';
+import { sync, turnOnSync, turnOffSync, syncNow, programmeConflict, deleteServerData } from './sync.js';
 
 const { ref, computed, watch } = Vue;
 
@@ -13,7 +12,6 @@ export const SyncView = {
     refreshMe().finally(() => { checked.value = true; });
     const busy = ref(false);
     const error = ref('');
-    const saved = ref(false);
 
     async function run(task) {
       busy.value = true;
@@ -32,7 +30,6 @@ export const SyncView = {
     watch(() => checked.value && social.status === 'server' && social.syncOn && !sync.on,
       joining => { if (joining) { conflict.value = undefined; keep.value = ''; compare(); } }, { immediate: true });
     const turnOn = () => run(async () => { await turnOnSync(keep.value || undefined); });
-    const backup = () => run(async () => { await saveBackup(); saved.value = true; });
 
     const status = computed(() => {
       if (sync.state === 'syncing') return 'Syncing…';
@@ -44,7 +41,7 @@ export const SyncView = {
     });
     const signedOut = computed(() => social.status === 'signed-out' || sync.state === 'signed-out');
 
-    return { social, sync, signIn, checked, conflict, keep, compare, busy, error, saved, turnOn, turnOffSync, syncNow, backup, status, signedOut };
+    return { social, sync, signIn, checked, conflict, keep, compare, busy, error, turnOn, turnOffSync, syncNow, status, signedOut };
   },
   template: `
     <div>
@@ -74,7 +71,7 @@ export const SyncView = {
           <p v-if="keep" class="pref-foot mb-4">{{ keep === 'account' ? 'The programme on this phone is removed.' : 'The programme on your account, and on your other devices, is replaced.' }}</p>
         </template>
         <p v-else class="pref-foot mb-4">Your account already syncs. Turn it on for this phone too.</p>
-        <button class="btn btn-outline btn-sm mb-2" :disabled="busy" @click="backup">{{ saved ? 'Backup saved' : 'Save a backup first' }}</button>
+        <p class="pref-foot mb-4">We recommend saving a backup first, in Backup &amp; restore.</p>
         <button v-if="conflict === undefined && error" class="btn btn-primary" @click="compare">Try again</button>
         <button v-else class="btn btn-primary" :disabled="busy || conflict === undefined || (!!conflict && !keep)" @click="turnOn">Turn on for this phone</button>
       </template>
@@ -84,9 +81,9 @@ export const SyncView = {
           <p><strong>What is saved:</strong> your programme and logged workouts, including check-in answers (sleep, recovery, pain, stress, motivation) and notes.</p>
           <p><strong>Where:</strong> on a Cloudflare server, tied to your e-mail address.</p>
           <p><strong>Who sees it:</strong> other members can't. The person who runs this Gymus can technically read the database.</p>
-          <p><strong>Your choice:</strong> Gymus works without sync. You can turn it off here. To delete the server copy, ask whoever invited you.</p>
+          <p><strong>Your choice:</strong> Gymus works without sync. You can turn it off here, and delete the server copy under Settings → Data.</p>
         </div>
-        <button class="btn btn-outline btn-sm mb-2" :disabled="busy" @click="backup">{{ saved ? 'Backup saved' : 'Save a backup first' }}</button>
+        <p class="pref-foot mb-4">We recommend saving a backup first, in Backup &amp; restore.</p>
         <button class="btn btn-primary" :disabled="busy" @click="turnOn">I agree, turn on sync</button>
       </template>
 
@@ -98,9 +95,38 @@ export const SyncView = {
         </div>
       </template>
 
-      <!-- The terms say this themselves -->
-      <p v-if="checked && (sync.on || social.syncOn)" class="pref-foot">To delete your server data, ask whoever invited you.</p>
+      <p v-if="error" class="pref-foot text-danger">{{ error }}</p>
+    </div>
+  `,
+};
 
+// Settings → Data → Delete server data. Its own page is the confirmation.
+export const DeleteDataView = {
+  setup() {
+    const busy = ref(false);
+    const error = ref('');
+    const done = ref(false);
+    async function remove() {
+      busy.value = true;
+      error.value = '';
+      try { await deleteServerData(); done.value = true; }
+      catch (err) { error.value = err?.message || 'That did not work.'; }
+      busy.value = false;
+    }
+    const signedOut = computed(() => social.status === 'signed-out');
+    return { signedOut, signIn, busy, error, done, remove };
+  },
+  template: `
+    <div>
+      <p v-if="done" class="pref-foot">The server copy is deleted. Everything on this phone is still here.</p>
+      <template v-else-if="signedOut">
+        <p class="pref-foot mb-4">Sign in to delete your data from the server.</p>
+        <button class="btn btn-primary btn-sm" @click="signIn()">Sign in</button>
+      </template>
+      <template v-else>
+        <p class="pref-foot mb-4">Removes your synced workouts, name, songs, events and leaderboard entry from the server, for every device. What is on this phone stays. We recommend saving a backup first, in Backup &amp; restore.</p>
+        <button class="btn btn-danger" :disabled="busy" @click="remove">{{ busy ? 'Deleting…' : 'Delete server data' }}</button>
+      </template>
       <p v-if="error" class="pref-foot text-danger">{{ error }}</p>
     </div>
   `,

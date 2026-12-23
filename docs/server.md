@@ -36,29 +36,11 @@ stays what the app reads.
 - Logged workouts are never deleted by sync. Only the programme can be.
 - Conflicts: a device that had synced the document before wins with its edit;
   on a first sync the account wins (after restoring a backup, the backup wins).
-- Deleting someone's data is the organiser's job (the app tells people to
-  ask). The statements are under "Deleting a member's data".
+- Settings → Data → Delete server data removes everything but the e-mail row.
+  To erase that too, remove the person from the Access policy, then
+  `DELETE FROM users WHERE email = '…'`.
 - D1 on the free plan can restore only the last 7 days, so the in-app JSON
   backup stays worthwhile.
-
-## Deleting a member's data
-
-Run with `npx wrangler d1 execute gymus-eu --remote --command "…"`, with their
-address in place of `a@b.c`. Their phones keep their own copy and stop
-syncing.
-
-```sql
-DELETE FROM records     WHERE user_id = (SELECT id FROM users WHERE email = 'a@b.c');
-DELETE FROM music_posts WHERE user_id = (SELECT id FROM users WHERE email = 'a@b.c');
-DELETE FROM event_rsvps WHERE user_id = (SELECT id FROM users WHERE email = 'a@b.c');
-DELETE FROM events      WHERE creator_id = (SELECT id FROM users WHERE email = 'a@b.c');
-DELETE FROM leaderboard WHERE user_id = (SELECT id FROM users WHERE email = 'a@b.c');
-UPDATE users SET display_name = '', board_joined = 0, sync_consent_at = NULL,
-  sync_epoch = NULL, sync_seq = 0 WHERE email = 'a@b.c';
-```
-
-To erase the address too, remove it from the Access policy, then
-`DELETE FROM users WHERE email = 'a@b.c'`.
 
 ## Local development
 

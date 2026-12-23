@@ -381,3 +381,11 @@ async function forget() {
   sync.state = 'idle';
   sync.lastAt = null;
 }
+
+export async function deleteServerData() {
+  clearTimeout(timer);
+  if (running) await running;
+  await api('/me/data', { method: 'DELETE' });
+  await forget();
+  social.forgetProfile();
+}
