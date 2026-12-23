@@ -27,9 +27,9 @@ const PARTS = [
   { id: 'hips', label: 'Hips',
     how: 'Around the thickest part of the buttocks, flexed, feet together.' },
   { id: 'thigh', label: 'Thigh', sides: true,
-    how: 'Around the thickest part, not the middle, leg flexed.' },
+    how: 'Around the thickest part, leg flexed.' },
   { id: 'calf', label: 'Calf', sides: true,
-    how: 'Around the thickest part, not the middle, calf flexed.' },
+    how: 'Around the thickest part, calf flexed.' },
 ].map(p => ({ unit: 'cm', ...p }));
 
 // The stored values: one per part, two for a part with sides
