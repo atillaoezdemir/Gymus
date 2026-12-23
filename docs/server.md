@@ -33,3 +33,16 @@ Access locally. Send `X-Dev-User: someone@test.local` to act as another user.
 
 Add a numbered file to `worker/migrations/`, then apply it with `--local`
 and, when deploying, with `--remote`.
+
+## Going live
+
+Pushing `cloudflare` deploys it: `.githooks/pre-push` runs `wrangler deploy` on
+exactly the pushed commit, and stops the push if that fails. Once per clone:
+
+```bash
+git config core.hooksPath .githooks
+npx wrangler login
+```
+
+`git push --no-verify` pushes without deploying. Migrations are not applied
+automatically; run them with `--remote` before pushing.

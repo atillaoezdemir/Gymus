@@ -1,0 +1,22 @@
+#!/bin/bash
+# Pushing the cloudflare branch also puts it live (docs/server.md).
+# Exactly the pushed commit is deployed, never uncommitted files. If the deploy
+# fails the push is stopped, so GitHub and the live app don't drift apart.
+# Push without deploying: git push --no-verify
+set -euo pipefail
+
+BRANCH=refs/heads/cloudflare
+WRANGLER=wrangler@4.177.0
+
+while read -r _ sha remote_ref _; do
+  [ "$remote_ref" = "$BRANCH" ] || continue
+  [[ "$sha" =~ ^0+$ ]] && continue          # the branch is being deleted
+  dir=$(mktemp -d)
+  trap 'rm -rf "$dir"' EXIT
+  git archive "$sha" | tar -x -C "$dir"
+  echo "Deploying ${sha:0:7} to Cloudflare…"
+  if ! (cd "$dir" && WRANGLER_HIDE_BANNER=true npx --yes "$WRANGLER" deploy </dev/null); then
+    echo "Deploy failed, nothing was pushed." >&2
+    exit 1
+  fi
+done
