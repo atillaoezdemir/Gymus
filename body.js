@@ -15,21 +15,21 @@ const PARTS = [
   { id: 'weight', label: 'Weight', unit: 'kg',
     how: 'Same scale each time, with little or no clothing.' },
   { id: 'neck', label: 'Neck',
-    how: 'Just below the Adam\'s apple, neck relaxed, looking straight ahead.' },
+    how: 'Around the thickest part, at the Adam\'s apple, neck flexed.' },
   { id: 'shoulders', label: 'Shoulders',
-    how: 'Around the largest point of the shoulder muscles, flexed, across chest and upper back.' },
+    how: 'Around the thickest part of the shoulders, flexed, across chest and upper back.' },
   { id: 'chest', label: 'Chest',
-    how: 'Around the largest point, chest and back flexed, after a normal breath out.' },
+    how: 'Around the thickest part, at nipple height or just above, chest and back flexed.' },
   { id: 'arm', label: 'Arm', sides: true,
-    how: 'Around the largest point of the upper arm, biceps flexed, elbow bent.' },
+    how: 'Around the thickest part of the upper arm, in a classic biceps pose.' },
   { id: 'waist', label: 'Waist',
-    how: 'At navel height, belly relaxed, after a normal breath out.' },
+    how: 'At the navel, after breathing out all the air you can.' },
   { id: 'hips', label: 'Hips',
-    how: 'Around the largest part of the buttocks, flexed, feet together.' },
+    how: 'Around the thickest part of the buttocks, flexed, feet together.' },
   { id: 'thigh', label: 'Thigh', sides: true,
-    how: 'Around the largest point, leg flexed.' },
+    how: 'Around the thickest part, not the middle, leg flexed.' },
   { id: 'calf', label: 'Calf', sides: true,
-    how: 'Around the largest point, calf flexed.' },
+    how: 'Around the thickest part, not the middle, calf flexed.' },
 ].map(p => ({ unit: 'cm', ...p }));
 
 // The stored values: one per part, two for a part with sides
@@ -177,7 +177,7 @@ export const BodyView = {
           <ul class="body-rules">
             <li>In the morning, after the toilet, before eating or drinking.</li>
             <li>At least 48 hours after training, so pump and swelling are gone. Wait longer while a muscle is still sore.</li>
-            <li>Standing. Flex the muscle and measure its largest point; neck and waist stay relaxed. Tape level and snug, not squeezing.</li>
+            <li>Standing. Flex the muscle and measure its thickest part. Tape level and snug, not squeezing.</li>
           </ul>
         </div>
         <p class="pref-foot mb-4">Fill in what you measured; the rest can stay empty. The grey numbers are your last ones.</p>
