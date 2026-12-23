@@ -42,7 +42,7 @@ stays what the app reads.
 ## Local development
 
 ```bash
-npx wrangler d1 migrations apply gymus --local
+npx wrangler d1 migrations apply gymus-eu --local
 npx wrangler dev --port 8788
 ```
 

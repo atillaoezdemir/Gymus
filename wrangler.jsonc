@@ -1,6 +1,6 @@
 // Gymus on Cloudflare: the app's static files plus a small Worker for /api.
 //
-// Local:   npx wrangler d1 migrations apply gymus --local
+// Local:   npx wrangler d1 migrations apply gymus-eu --local
 //          npx wrangler dev            → http://localhost:8787
 // The app and the API share one origin, so Cloudflare Access can guard /api/*
 // while the app itself (and every workout, which stays on the phone) stays open.
@@ -26,9 +26,9 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "gymus",
-      // Region: Western Europe
-      "database_id": "57acb050-633c-46f8-936f-2cc88247ad5d",
+      "database_name": "gymus-eu",
+      // Jurisdiction "eu": runs and is stored in the European Union only
+      "database_id": "9c009d83-72e9-4fa2-a06b-4d1a59c988fb",
       "migrations_dir": "worker/migrations"
     }
   ],
