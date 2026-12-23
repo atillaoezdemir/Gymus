@@ -8,7 +8,7 @@ import { DrumPicker, vFooterSpace } from './components.js';
 import { parseProgramme, AI_PROMPT } from './programme-text.js';
 import { suggestExercises } from './exercise-names.js';
 
-const { ref, computed, reactive, watch } = Vue;
+const { ref, computed, reactive, watch, onMounted } = Vue;
 
 function genId() {
   return ([1e7] + -1e3 + -4e3 + -8e3 + -1e11).replace(/[018]/g, c =>
@@ -179,9 +179,38 @@ async function loadOwnNames() {
   ownNames.value = [...new Set(names.map(n => n?.trim()).filter(Boolean))];
 }
 
+// While a name is being typed its card moves to the top, so the suggestions and
+// the set count stay clear of the keyboard and the pinned footer. A card near
+// the end of the list gets temporary room below it, which closes again on blur.
+const SUGGESTIONS_HEIGHT = 4 * 45 + 8;
+let room = null;
+function raiseCard(card) {
+  const scroller = card.closest('.main-content');
+  if (!scroller) return;
+  const box = card.getBoundingClientRect(), view = scroller.getBoundingClientRect();
+  const footer = scroller.querySelector('.footer-bar');
+  // A touch keyboard takes about half the screen, and isn't open yet at this point
+  const limit = matchMedia('(pointer: coarse)').matches ? innerHeight / 2 : (footer?.getBoundingClientRect().top ?? view.bottom);
+  if (box.top >= view.top && box.bottom + SUGGESTIONS_HEIGHT <= limit) return;
+  const target = scroller.scrollTop + box.top - view.top - 12;
+  const lacking = target + scroller.clientHeight - scroller.scrollHeight;
+  if (lacking > 0) {
+    if (room?.parentNode !== scroller) { room?.remove(); room = scroller.appendChild(document.createElement('div')); }
+    room.style.transition = 'none';
+    room.style.height = room.offsetHeight + lacking + 'px';
+  }
+  // Not animated: iOS places the keyboard by where the field is right now
+  scroller.scrollTop = target;
+}
+function closeRoom() {
+  if (!room) return;
+  room.style.transition = 'height 240ms cubic-bezier(.2, .8, .2, 1)';
+  room.style.height = '0px';
+}
+
 // The list unfolds under the name while typing; free text is always fine.
 const ExerciseNameField = {
-  props: { modelValue: String },
+  props: { modelValue: String, autofocus: Boolean },
   emits: ['update:modelValue'],
   setup(props, { emit }) {
     const typing = ref(false);
@@ -193,14 +222,17 @@ const ExerciseNameField = {
       typing.value = false;
       input.value.blur();
     }
-    return { typing, input, matches, onInput, choose };
+    function onFocus() { raiseCard(input.value.closest('.card')); }
+    function onBlur() { typing.value = false; closeRoom(); }
+    onMounted(() => { if (props.autofocus) input.value.focus({ preventScroll: true }); });
+    return { typing, input, matches, onInput, choose, onFocus, onBlur };
   },
   template: `
     <div class="ex-name">
       <div class="flex items-center">
         <input ref="input" class="ex-name-input" :value="modelValue" placeholder="Exercise name" aria-label="Exercise name"
           autocomplete="off" autocorrect="off" enterkeyhint="done"
-          @input="onInput" @blur="typing=false" @keydown.enter="$event.target.blur()" @keydown.esc="typing=false" />
+          @input="onInput" @focus="onFocus" @blur="onBlur" @keydown.enter="$event.target.blur()" @keydown.esc="typing=false" />
         <slot></slot>
       </div>
       <!-- mousedown.prevent keeps the field focused, so the list is still there for the click -->
@@ -295,6 +327,7 @@ const SessionEditor = {
   setup(props, { emit }) {
     const editingIdx = ref(null);
     const sessionName = ref(props.session.name || '');
+    const addedId = ref(null);   // the exercise just added: its name field takes the focus
 
     watch(() => props.session, (newSession) => {
       sessionName.value = newSession.name || '';
@@ -306,7 +339,9 @@ const SessionEditor = {
 
     function addExercise() {
       const exercises = [...(props.session.exercises || [])];
-      exercises.push(blankExercise());
+      const ex = blankExercise();
+      exercises.push(ex);
+      addedId.value = ex.id;
       emit('update', { ...props.session, name: sessionName.value, exercises });
     }
 
@@ -342,7 +377,7 @@ const SessionEditor = {
       emit('next');
     }
 
-    return { editingIdx, sessionName, addExercise, removeExercise, canNext, next, updateName, missing, listEl, exSort, ICON_PLUS, ICON_X, ICON_GRIP_LG };
+    return { editingIdx, sessionName, addedId, addExercise, removeExercise, canNext, next, updateName, missing, listEl, exSort, ICON_PLUS, ICON_X, ICON_GRIP_LG };
   },
   template: `
     <div>
@@ -364,7 +399,7 @@ const SessionEditor = {
         :style="exSort.style(i)">
         <div v-if="session.exercises.length > 1" class="drag-handle card-grip" aria-label="Drag to reorder exercise"
           @touchstart.prevent="exSort.start($event, i)" @mousedown.prevent="exSort.start($event, i)" v-html="ICON_GRIP_LG"></div>
-        <ExerciseNameField v-model="ex.name" class="mb-2">
+        <ExerciseNameField v-model="ex.name" :autofocus="ex.id === addedId" class="mb-2">
           <button class="icon-btn text-danger ex-card-x" aria-label="Remove exercise" @click="removeExercise(i)" v-html="ICON_X"></button>
         </ExerciseNameField>
         <div class="flex gap-4">
@@ -745,8 +780,11 @@ export const EditProgrammeView = {
       emit('refresh');
     }
 
+    const addedId = ref(null);   // the exercise just added: its name field takes the focus
     function addEx() {
-      editingTpl.value.exercises.push(blankExercise());
+      const ex = blankExercise();
+      editingTpl.value.exercises.push(ex);
+      addedId.value = ex.id;
     }
 
     function removeEx(i) { editingTpl.value.exercises.splice(i, 1); }
@@ -760,7 +798,7 @@ export const EditProgrammeView = {
       return '';
     });
 
-    return { confirmDelete, doDelete, editingTpl, startEditTpl, startNewTpl, saveTpl, addEx, removeEx, tplMissing,
+    return { confirmDelete, doDelete, editingTpl, startEditTpl, startNewTpl, saveTpl, addedId, addEx, removeEx, tplMissing,
       renameAsk, answerRename, cancelRename, confirmDeleteTpl, deleteTpl, plural, ICON_PLUS, ICON_X };
   },
   template: `
@@ -809,7 +847,7 @@ export const EditProgrammeView = {
         </div>
 
         <div v-for="(ex, i) in editingTpl.exercises" :key="ex.id" class="card mb-2" style="padding:12px; border:1px solid var(--border);">
-          <ExerciseNameField v-model="ex.name" class="mb-2">
+          <ExerciseNameField v-model="ex.name" :autofocus="ex.id === addedId" class="mb-2">
             <button class="icon-btn text-danger" aria-label="Remove exercise" @click="removeEx(i)" v-html="ICON_X"></button>
           </ExerciseNameField>
           <div class="flex gap-4">
