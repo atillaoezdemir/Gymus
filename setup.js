@@ -179,33 +179,91 @@ async function loadOwnNames() {
   ownNames.value = [...new Set(names.map(n => n?.trim()).filter(Boolean))];
 }
 
-// While a name is being typed its card moves to the top, so the suggestions and
-// the set count stay clear of the keyboard and the pinned footer. A card near
-// the end of the list gets temporary room below it, which closes again on blur.
-const SUGGESTIONS_HEIGHT = 4 * 45 + 8;
-let room = null;
-function raiseCard(card) {
+// While a name is being typed, its whole card stays in view just above the pinned
+// footer or the keyboard: the page slides up only as far as the card needs, and
+// back down as the suggestions get fewer. One card is followed at a time.
+let follower = null;
+function followCard(card) {
   const scroller = card.closest('.main-content');
-  if (!scroller) return;
-  const box = card.getBoundingClientRect(), view = scroller.getBoundingClientRect();
+  if (!scroller) return null;
+  const start = scroller.scrollTop;
+  follower?.stop();
+  const GAP = 8;    // the space between cards, so nothing of the next item peeks out
   const footer = scroller.querySelector('.footer-bar');
-  // A touch keyboard takes about half the screen, and isn't open yet at this point
-  const limit = matchMedia('(pointer: coarse)').matches ? innerHeight / 2 : (footer?.getBoundingClientRect().top ?? view.bottom);
-  if (box.top >= view.top && box.bottom + SUGGESTIONS_HEIGHT <= limit) return;
-  const target = scroller.scrollTop + box.top - view.top - 12;
-  const lacking = target + scroller.clientHeight - scroller.scrollHeight;
-  if (lacking > 0) {
-    if (room?.parentNode !== scroller) { room?.remove(); room = scroller.appendChild(document.createElement('div')); }
-    room.style.transition = 'none';
-    room.style.height = room.offsetHeight + lacking + 'px';
+  const adder = scroller.querySelector('.add-slot');
+  const vv = window.visualViewport;
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const room = scroller.appendChild(document.createElement('div'));   // lets the last card rise above the keyboard
+  // Taking over from another card: stay exactly where that one left the page
+  room.style.height = Math.max(0, Math.ceil(start + scroller.clientHeight - scroller.scrollHeight)) + 'px';
+  scroller.scrollTop = start;
+  let base = scroller.scrollTop, pos = base, set = base;
+  let frame = 0, last = 0, releasedAt = 0, releasing = 0;
+
+  function step(now) {
+    frame = 0;
+    if (!card.isConnected) return stop();
+    // Scrolled by something else (finger, browser): carry on from there
+    if (Math.abs(scroller.scrollTop - set) > 2) pos = scroller.scrollTop;
+    const view = scroller.getBoundingClientRect(), box = card.getBoundingClientRect();
+    let top = view.top, bottom = footer ? footer.getBoundingClientRect().top : view.bottom;
+    if (vv && !releasedAt) {
+      top = Math.max(top, vv.offsetTop);
+      bottom = Math.min(bottom, vv.offsetTop + vv.height);
+    }
+    const at = scroller.scrollTop;
+    const natural = Math.max(0, scroller.scrollHeight - room.offsetHeight - scroller.clientHeight);
+    // Done with the last card: "Add exercise" right below it is the likely next step
+    const below = releasedAt && adder ? adder.getBoundingClientRect() : null;
+    const end = below && below.top >= box.bottom && below.top - box.bottom < 40 ? below.bottom : box.bottom;
+    const showBottom = at + end + GAP - bottom;
+    const showTop = at + box.top - GAP - top;       // a card taller than the view keeps its name visible
+    const target = Math.max(0, Math.min(Math.max(Math.min(base, natural), showBottom), showTop));
+
+    const dt = last ? Math.min(50, now - last) : 16;
+    last = now;
+    pos += (target - pos) * (still ? 1 : 1 - Math.exp(-dt / 45));
+    const settled = Math.abs(target - pos) < 0.5;
+    if (settled) pos = target;
+    room.style.height = Math.max(0, Math.ceil(pos - natural)) + 'px';
+    scroller.scrollTop = pos;
+    set = scroller.scrollTop;
+
+    if (!settled || (releasedAt && now - releasedAt < 400)) wake();
+    else { last = 0; if (releasedAt) stop(); }
   }
-  // Not animated: iOS places the keyboard by where the field is right now
-  scroller.scrollTop = target;
-}
-function closeRoom() {
-  if (!room) return;
-  room.style.transition = 'height 240ms cubic-bezier(.2, .8, .2, 1)';
-  room.style.height = '0px';
+  function wake() { if (!frame) frame = requestAnimationFrame(step); }
+  // The user scrolls by hand: that becomes the resting place
+  function byHand() { cancelAnimationFrame(frame); frame = 0; last = 0; base = pos = set = scroller.scrollTop; }
+
+  const sizes = new ResizeObserver(wake);
+  sizes.observe(card);
+  if (footer) sizes.observe(footer);
+  vv?.addEventListener('resize', wake);
+  vv?.addEventListener('scroll', wake);
+  scroller.addEventListener('touchmove', byHand, { passive: true });
+  scroller.addEventListener('wheel', byHand, { passive: true });
+  scroller.style.overflowAnchor = 'none';
+
+  function stop() {
+    cancelAnimationFrame(frame);
+    clearTimeout(releasing);
+    sizes.disconnect();
+    vv?.removeEventListener('resize', wake);
+    vv?.removeEventListener('scroll', wake);
+    scroller.removeEventListener('touchmove', byHand);
+    scroller.removeEventListener('wheel', byHand);
+    scroller.style.overflowAnchor = '';
+    room.remove();
+    if (follower === self) follower = null;
+  }
+  // Typing is over: ease back to where the page would rest, then let go. The short
+  // wait keeps a button that was tapped to end the typing under the finger.
+  function release() { releasing = setTimeout(() => { releasedAt = performance.now(); wake(); }, 120); }
+  const self = { stop, release };
+  follower = self;
+  wake();
+  return self;
 }
 
 // The list unfolds under the name while typing; free text is always fine.
@@ -222,8 +280,9 @@ const ExerciseNameField = {
       typing.value = false;
       input.value.blur();
     }
-    function onFocus() { raiseCard(input.value.closest('.card')); }
-    function onBlur() { typing.value = false; closeRoom(); }
+    let following = null;
+    function onFocus() { following = followCard(input.value.closest('.card')); }
+    function onBlur() { typing.value = false; following?.release(); following = null; }
     onMounted(() => { if (props.autofocus) input.value.focus({ preventScroll: true }); });
     return { typing, input, matches, onInput, choose, onFocus, onBlur };
   },
@@ -236,7 +295,7 @@ const ExerciseNameField = {
         <slot></slot>
       </div>
       <!-- mousedown.prevent keeps the field focused, so the list is still there for the click -->
-      <div v-if="matches.length" class="ex-suggest" @mousedown.prevent>
+      <div class="ex-suggest" :style="{ height: matches.length * 45 + 'px', marginTop: matches.length ? '8px' : 0 }" @mousedown.prevent>
         <button v-for="name in matches" :key="name" type="button" @click="choose(name)">{{ name }}</button>
       </div>
     </div>
