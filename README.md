@@ -53,7 +53,7 @@ The interface is designed for use mid-workout: a warm off-white palette with mut
 | Programme | Menu |
 |:---:|:---:|
 | <img src="docs/screenshots/08-programme.jpg" width="260" alt="Programme sessions"> | <img src="docs/screenshots/07-menu.jpg" width="260" alt="Push menu"> |
-| Edit the sessions in your cycle or add another one. | Swipe or tap to push the page aside and reveal Session, Programme, Progress and backup. |
+| Edit the sessions in your cycle or add another one. | Swipe or tap to push the page aside and reveal the other pages and Settings. |
 
 ### 5. Track progress
 
@@ -113,7 +113,7 @@ docs/screenshots/   Images used in this README
 
 - Everything is stored in IndexedDB in your browser. There is no account, no server and no analytics.
 - On startup Gymus asks the browser for persistent storage so iOS is less likely to evict your data.
-- Deleting the home-screen app or clearing Safari website data deletes your history. **Export a JSON backup regularly** from **Backup & restore** in the menu.
+- Deleting the home-screen app or clearing Safari website data deletes your history. **Export a JSON backup regularly** from **Settings → Backup & restore**.
 
 ### How session time is measured
 

@@ -365,7 +365,7 @@
       color: var(--accent-dark);
     }
 
-    /* Backup sits apart at the bottom, in the same column as the items */
+    /* Settings sits apart at the bottom, in the same column as the items */
     .menu-foot {
       padding: 0 var(--space-3);
     }
@@ -2740,7 +2740,7 @@
     } from './db.js';
 
     import { DrumPicker, SetIndicator, vSeg } from './components.js';
-    import { SetupView, ImportExportView } from './setup.js';
+    import { SetupView } from './setup.js';
     import { SessionView } from './session.js';
     import { AnalyticsView } from './analytics.js';
     import { SettingsView } from './settings.js';
@@ -2755,9 +2755,9 @@
     const { createApp, ref, reactive, computed, onMounted, nextTick } = Vue;
 
     const App = {
-      components: { SetupView, SessionView, AnalyticsView, ImportExportView, SettingsView, MusicView, EventsView, LeaderboardView, DrumPicker, SetIndicator },
+      components: { SetupView, SessionView, AnalyticsView, SettingsView, MusicView, EventsView, LeaderboardView, DrumPicker, SetIndicator },
       setup() {
-        const view = ref('session');   // 'session' | 'setup' | 'analytics' | 'leaderboard' | 'events' | 'music' | 'settings' | 'backup'
+        const view = ref('session');   // 'session' | 'setup' | 'analytics' | 'leaderboard' | 'events' | 'music' | 'settings'
         // ── Push menu (drawer) ──
         const drawerW = ref(Math.min(280, Math.round(window.innerWidth * 0.8)));
         const drawerX = ref(0);        // px the shell is pushed right
@@ -2901,7 +2901,7 @@
         async function onSetupSaved() { await loadData(); view.value = 'session'; }
         function onGoSetup() { view.value = 'setup'; }
 
-        const viewLabel = computed(() => ({ session: 'Session', setup: 'Programme', analytics: 'Progress', leaderboard: 'Leaderboard', events: 'Events', music: 'Music', settings: 'Settings', backup: 'Backup' }[view.value]));
+        const viewLabel = computed(() => ({ session: 'Session', setup: 'Programme', analytics: 'Progress', leaderboard: 'Leaderboard', events: 'Events', music: 'Music', settings: 'Settings' }[view.value]));
 
         return { shellReady, view, menuOpen, drawerW, drawerX, drawerAnim, shellStyle, scrimStyle, onShellSettled, openMenu, closeMenu, toggleMenu, program, templates, appState, loading, navigate, onRefresh, onSessionDone, onSetupSaved, onGoSetup, viewLabel };
       },
@@ -2941,9 +2941,6 @@
             <!-- Rarely used: same row as the items above, but smaller and grey -->
             <button :class="['menu-item', 'menu-item--quiet', view==='settings' ? 'active':'']" @click="navigate('settings')">
               <svg class="menu-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.22 4.82L10.42 2.53L13.58 2.53L13.78 4.82A7.4 7.4 0 0 1 15.82 5.66L15.82 5.66L17.58 4.19L19.81 6.42L18.34 8.18A7.4 7.4 0 0 1 19.18 10.22L19.18 10.22L21.47 10.42L21.47 13.58L19.18 13.78A7.4 7.4 0 0 1 18.34 15.82L18.34 15.82L19.81 17.58L17.58 19.81L15.82 18.34A7.4 7.4 0 0 1 13.78 19.18L13.78 19.18L13.58 21.47L10.42 21.47L10.22 19.18A7.4 7.4 0 0 1 8.18 18.34L8.18 18.34L6.42 19.81L4.19 17.58L5.66 15.82A7.4 7.4 0 0 1 4.82 13.78L4.82 13.78L2.53 13.58L2.53 10.42L4.82 10.22A7.4 7.4 0 0 1 5.66 8.18L5.66 8.18L4.19 6.42L6.42 4.19L8.18 5.66A7.4 7.4 0 0 1 10.22 4.82Z"/><circle cx="12" cy="12" r="3"/></svg> Settings
-            </button>
-            <button :class="['menu-item', 'menu-item--quiet', view==='backup' ? 'active':'']" @click="navigate('backup')">
-              <svg class="menu-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="4.5" rx="1.5"/><path d="M5 9v9.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V9M10 13h4"/></svg> Backup &amp; restore
             </button>
           </div>
           <div class="menu-dim" :class="{ settling: drawerAnim }" :style="{ opacity: 1 - drawerX / drawerW }"></div>
@@ -2994,10 +2991,7 @@
           <LeaderboardView v-else-if="view==='leaderboard'" key="leaderboard" @go-settings="navigate('settings')" />
           <EventsView v-else-if="view==='events'" key="events" @go-settings="navigate('settings')" />
           <MusicView v-else-if="view==='music'" key="music" @go-settings="navigate('settings')" />
-          <SettingsView v-else-if="view==='settings'" key="settings" />
-          <div v-else-if="view==='backup'" key="backup" class="main-content">
-            <ImportExportView :active-template-id="appState?.activeSessionLog?.templateId ?? null" />
-          </div>
+          <SettingsView v-else-if="view==='settings'" key="settings" :active-template-id="appState?.activeSessionLog?.templateId ?? null" />
         </transition>
       </div>
       </div>

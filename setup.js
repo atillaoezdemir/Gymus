@@ -144,7 +144,6 @@ export const ImportExportView = {
   },
   template: `
     <div v-if="counts">
-      <p class="section-title">Backup</p>
       <p class="text-sm text-secondary mb-4" style="line-height:1.45;">Your data lives only on this device. Save a backup file to keep it safe or move it to another phone.</p>
 
       <button v-if="hasData" class="action-row mb-2" @click="doExport">
@@ -762,7 +761,7 @@ export const SetupView = {
   },
   template: `
     <div class="main-content">
-      <!-- Backup lives in the menu: it is rare and about the whole device, not the programme -->
+      <!-- Backup lives in Settings: it is rare and about the whole device, not the programme -->
       <transition name="fade" mode="out-in">
         <ConfigureCycleView v-if="!program || tab==='configure'" key="cfg" :has-program="!!program" @saved="onSaved" />
         <EditProgrammeView  v-else-if="tab==='edit'" key="edit" :program="program" :templates="templates" :active-template-id="activeTemplateId" @deleted="onDeleted" @refresh="onRefresh" />

@@ -10,6 +10,7 @@
 
 import { ACCENTS, readAppearance, setAppearance } from './appearance.js';
 import { social, ready, saveDisplayName, LIMITS } from './social.js';
+import { ImportExportView } from './setup.js';
 import { REST_CHOICES, readRestReminder, saveRestReminder, primeSound, playRestSound } from './sound.js';
 
 const { ref, computed, watch, onUnmounted } = Vue;
@@ -21,11 +22,13 @@ const THEMES = [
 ];
 
 // Settings that open a page of their own
-const TITLES = { rest: 'Rest reminder' };
+const TITLES = { rest: 'Rest reminder', backup: 'Backup & restore' };
 
 const restLabel = secs => `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
 
 export const SettingsView = {
+  props: { activeTemplateId: { type: Number, default: null } },
+  components: { ImportExportView },
   setup() {
     const page = ref('');          // '' = the list, else a row id
     const open = id => { page.value = id; window.scrollTo(0, 0); };
@@ -141,6 +144,16 @@ export const SettingsView = {
           </div>
           <p :class="['pref-foot', nameFailed && 'text-danger']">{{ nameNote }}</p>
         </section>
+
+        <section class="pref-group">
+          <p class="label pref-head">Data</p>
+          <div class="pref-list">
+            <button class="pref-row" @click="open('backup')">
+              <span class="pref-name">Backup &amp; restore</span>
+              <svg class="pref-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+            </button>
+          </div>
+        </section>
       </template>
 
       <!-- ── One setting ── -->
@@ -168,6 +181,8 @@ export const SettingsView = {
           <button class="btn btn-outline btn-sm mt-3" @click="trySound">Play sound</button>
           <p v-if="soundFailed" class="pref-foot text-danger">This browser could not play the sound.</p>
         </template>
+
+        <ImportExportView v-else-if="page === 'backup'" :active-template-id="activeTemplateId" />
 
       </template>
     </div>
