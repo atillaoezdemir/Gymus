@@ -18,9 +18,9 @@ import { db } from './db.js';
 import { api, social, ready } from './social.js';
 import { SYNC_LIMITS } from './sync-rules.js';
 
-const { reactive } = Vue;
+const { reactive, watch } = Vue;
 
-const STATE = '_state';   // { key, on, owner, epoch, cursor, preferLocal, lastAt }
+const STATE = '_state';   // { key, on, off, owner, epoch, cursor, preferLocal, lastAt }
 
 // state: 'idle' | 'syncing' | 'offline' | 'signed-out' | 'other-account' | 'error'
 export const sync = reactive({ on: false, state: 'idle', lastAt: null, error: '' });
@@ -306,6 +306,19 @@ export async function startSync() {
     else if (sync.on && Date.now() - lastRun > 5 * 60_000) syncNow();   // look for news
   });
   if (sync.on) syncNow();
+  watch(() => social.syncOn, on => { if (on) joinSync(); }, { immediate: true });
+}
+
+// The account already agreed to sync: a phone with no programme of its own (new,
+// or reinstalled) just starts. One that has a programme is asked first, because
+// the account's would replace it, and one switched off here stays off.
+async function joinSync() {
+  const state = await readState();
+  if (state.on || state.off || (state.owner && state.owner !== social.userId)) return;
+  if ((await db.appState.get(1))?.activeProgramId) return;
+  await writeState({ on: true });
+  sync.on = true;
+  await syncNow();
 }
 
 // ── Turning it on and off ────────────────────────────────────────────────────
@@ -318,14 +331,15 @@ export async function turnOnSync() {
     sync.state = 'other-account';
     throw new Error("This phone's workouts belong to another account.");
   }
-  await writeState({ on: true });
+  await writeState({ on: true, off: false });
   sync.on = true;
+  social.syncOn = true;
   await syncNow();
 }
 
 export async function turnOffSync() {
   clearTimeout(timer);
-  await writeState({ on: false });
+  await writeState({ on: false, off: true });
   sync.on = false;
   sync.state = 'idle';
 }

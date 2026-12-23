@@ -46,11 +46,13 @@ export const social = reactive({
   admin: false,
   displayName: store.get(NAME_KEY) || '',
   joined: store.get(JOINED_KEY) === '1',
+  syncOn: false,          // this account has agreed to sync (from the server)
   // After the account's data was deleted: forget the name and the cached lists
   // here too, or the next start would send the name up again
   forgetProfile() {
     this.displayName = '';
     this.joined = false;
+    this.syncOn = false;
     for (const key of [NAME_KEY, JOINED_KEY, PUBLISHED_KEY, ...['music', 'events', 'board'].map(k => CACHE_PREFIX + k)]) store.remove(key);
   },
 });
@@ -225,6 +227,7 @@ function applyMe(me) {
   if (me.displayName) setName(me.displayName);
   else if (social.displayName) serverBackend.saveProfile({ displayName: social.displayName }).catch(() => { });
   setJoined(!!me.boardJoined);
+  social.syncOn = !!me.syncOn;
 }
 
 async function checkServer() {
@@ -275,15 +278,18 @@ export function ready() {
 
 // The sign-in page reloads the app, so remember the screen it was asked from
 const RETURN_KEY = 'gymus-after-signin';
-export function takeReturnView() {
+export function takeReturn() {
   const saved = store.json(RETURN_KEY);
   store.remove(RETURN_KEY);
-  return saved && Date.now() - saved.at < 15 * 60_000 ? saved.view : null;
+  return saved && Date.now() - saved.at < 15 * 60_000 ? saved : null;
 }
 
+// Ask the server again who this is (ready() may answer from what it saw last)
+export const refreshMe = () => checkServer();
+
 // Goes through the Access sign-in page and comes back to the app
-export function signIn() {
-  store.set(RETURN_KEY, JSON.stringify({ view: document.documentElement.dataset.view || '', at: Date.now() }));
+export function signIn({ forSync = false } = {}) {
+  store.set(RETURN_KEY, JSON.stringify({ view: document.documentElement.dataset.view || '', forSync, at: Date.now() }));
   location.href = '/api/login?to=' + encodeURIComponent(location.pathname + location.search);
 }
 

@@ -130,8 +130,8 @@ async function handleApi(request, env, url) {
 
   // Profile: the name and the leaderboard choice follow the user to every device
   if (path === '/api/me' && method === 'GET') {
-    const row = await db.prepare('SELECT display_name, board_joined FROM users WHERE id = ?').bind(me).first();
-    return json({ userId: me, admin, displayName: row?.display_name || '', boardJoined: !!row?.board_joined });
+    const row = await db.prepare('SELECT display_name, board_joined, sync_epoch FROM users WHERE id = ?').bind(me).first();
+    return json({ userId: me, admin, displayName: row?.display_name || '', boardJoined: !!row?.board_joined, syncOn: !!row?.sync_epoch });
   }
   if (path === '/api/me' && method === 'PUT') {
     const { value, error } = validateProfile(await body());

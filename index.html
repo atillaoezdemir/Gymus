@@ -2768,7 +2768,7 @@
     import { MusicView } from './music.js';
     import { EventsView } from './events.js';
     import { LeaderboardView } from './leaderboard.js';
-    import { readDisplayName, publishLeaderboardRow, takeReturnView } from './social.js';
+    import { readDisplayName, publishLeaderboardRow, takeReturn, refreshMe, social } from './social.js';
     import { weeklyTrainingStats } from './stats.js';
     import { getAllLogs } from './db.js';
     import './appearance.js';
@@ -2907,9 +2907,9 @@
           await initDB();
           await loadData();
           // Back from the sign-in page: return to where it was asked for
-          const back = takeReturnView();
-          if (back === 'settings') settingsPage.value = 'sync';
-          if (back) view.value = back;
+          const back = takeReturn();
+          if (back?.view === 'settings') settingsPage.value = 'sync';
+          if (back?.view) view.value = back.view;
           await nextTick();
           shellReady.value = true;
           onSynced(async () => {
@@ -2919,6 +2919,14 @@
             if (!had && program.value && view.value === 'settings') view.value = 'session';
           });
           startSync();
+          // Signed in to sync: the terms are only for an account that never
+          // agreed, the question only for a phone with a programme of its own
+          if (back?.forSync) refreshMe().then(() => {
+            if (social.status === 'server' && (!social.syncOn || program.value)) {
+              settingsPage.value = 'sync';
+              view.value = 'settings';
+            }
+          });
           // Register service worker
           if ('serviceWorker' in navigator) {
             navigator.serviceWorker.register('./service-worker.js').catch(() => { });

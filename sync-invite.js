@@ -4,7 +4,7 @@
 //   with workouts on it;
 // - 'card': once there is a programme, until it is answered.
 
-import { social, ready } from './social.js';
+import { social, ready, signIn } from './social.js';
 import { sync } from './sync.js';
 
 const { ref, computed, inject } = Vue;
@@ -17,6 +17,9 @@ export const SyncInvite = {
     ready();
     const openSync = inject('openSync');
     const dismissed = ref(localStorage.getItem(DISMISSED_KEY) === '1');
+    // Signing in is one tap from here; the app decides what is left to ask
+    const go = () => signedOut.value ? signIn({ forSync: true }) : openSync();
+    const fetching = computed(() => props.variant === 'link' && sync.on && sync.state === 'syncing');
     function dismiss() {
       dismissed.value = true;
       localStorage.setItem(DISMISSED_KEY, '1');
@@ -24,20 +27,21 @@ export const SyncInvite = {
     const show = computed(() => !sync.on && (social.status === 'server' || social.status === 'signed-out')
       && !(props.variant === 'card' && dismissed.value));
     const signedOut = computed(() => social.status === 'signed-out');
-    return { show, signedOut, openSync, dismiss };
+    return { show, signedOut, go, fetching, dismiss };
   },
   template: `
-    <template v-if="show">
+    <p v-if="fetching" class="pref-foot" style="text-align:center;">Getting your workouts…</p>
+    <template v-else-if="show">
       <div v-if="variant === 'card'" class="card sync-invite">
         <p class="sync-invite-title">Keep your workouts on your account</p>
         <p class="text-sm text-secondary">So they survive a lost or new phone.</p>
         <div class="sync-invite-actions">
           <button class="text-link text-link--quiet" @click="dismiss">Not now</button>
-          <button class="text-link" @click="openSync">{{ signedOut ? 'Sign in and sync' : 'Set up sync' }}</button>
+          <button class="text-link" @click="go">{{ signedOut ? 'Sign in and sync' : 'Set up sync' }}</button>
         </div>
       </div>
       <div v-else class="link-row">
-        <button class="text-link" @click="openSync">{{ signedOut ? 'Already use Gymus? Sign in' : 'Get your workouts from your account' }}</button>
+        <button class="text-link" @click="go">{{ signedOut ? 'Already use Gymus? Sign in' : 'Get your workouts from your account' }}</button>
       </div>
     </template>
   `,

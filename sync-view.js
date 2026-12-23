@@ -43,7 +43,17 @@ export const SyncView = {
 
       <template v-else-if="signedOut">
         <p class="pref-foot mb-4">Sign in with your invited e-mail address to use sync.</p>
-        <button class="btn btn-primary btn-sm" @click="signIn">Sign in</button>
+        <button class="btn btn-primary btn-sm" @click="signIn()">Sign in</button>
+      </template>
+
+      <!-- Still asking the server who this is -->
+      <template v-else-if="!social.status"></template>
+
+      <!-- Agreed before, on another device: nothing to read again -->
+      <template v-else-if="!sync.on && social.syncOn">
+        <p class="pref-foot mb-4">Your account already syncs. Turn it on for this phone too: the programme on your account replaces the one here, and workouts from both are kept.</p>
+        <button class="btn btn-outline btn-sm mb-2" :disabled="busy" @click="backup">{{ saved ? 'Backup saved' : 'Save a backup first' }}</button>
+        <button class="btn btn-primary" :disabled="busy" @click="turnOn">Turn on for this phone</button>
       </template>
 
       <template v-else-if="!sync.on">

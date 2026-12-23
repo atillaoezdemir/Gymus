@@ -25,7 +25,7 @@ export const STATUS_NOTE = `
     <p class="text-sm text-secondary mb-4" style="line-height:1.45;">
       Sign in with your e-mail to see what friends shared. Only invited people can get in.
     </p>
-    <button class="btn btn-accent" @click="signIn">Sign in</button>
+    <button class="btn btn-accent" @click="signIn()">Sign in</button>
   </div>
   <div v-if="canUse(social.status) && !social.displayName" class="card mb-4">
     <p class="text-sm text-secondary mb-3" style="line-height:1.45;">Set the name others will see first.</p>
