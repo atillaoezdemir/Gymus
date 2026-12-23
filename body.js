@@ -15,21 +15,21 @@ const PARTS = [
   { id: 'weight', label: 'Weight', unit: 'kg',
     how: 'Same scale each time, with little or no clothing.' },
   { id: 'neck', label: 'Neck',
-    how: 'Just below the Adam\'s apple, looking straight ahead.' },
+    how: 'Just below the Adam\'s apple, neck relaxed, looking straight ahead.' },
   { id: 'shoulders', label: 'Shoulders',
-    how: 'Around the widest point of the shoulder muscles, across chest and upper back.' },
+    how: 'Around the largest point of the shoulder muscles, flexed, across chest and upper back.' },
   { id: 'chest', label: 'Chest',
-    how: 'At nipple height, after a normal breath out.' },
+    how: 'Around the largest point, chest and back flexed, after a normal breath out.' },
   { id: 'arm', label: 'Arm', sides: true,
-    how: 'Halfway between the bony tip of the shoulder and the point of the elbow, arm hanging.' },
+    how: 'Around the largest point of the upper arm, biceps flexed, elbow bent.' },
   { id: 'waist', label: 'Waist',
-    how: 'Halfway between the lowest rib and the top of the hip bone, about navel height, after a normal breath out.' },
+    how: 'At navel height, belly relaxed, after a normal breath out.' },
   { id: 'hips', label: 'Hips',
-    how: 'Around the widest part of the buttocks, feet together.' },
+    how: 'Around the largest part of the buttocks, flexed, feet together.' },
   { id: 'thigh', label: 'Thigh', sides: true,
-    how: 'Halfway between the hip crease and the top of the kneecap.' },
+    how: 'Around the largest point, leg flexed.' },
   { id: 'calf', label: 'Calf', sides: true,
-    how: 'Around the widest point.' },
+    how: 'Around the largest point, calf flexed.' },
 ].map(p => ({ unit: 'cm', ...p }));
 
 // The stored values: one per part, two for a part with sides
@@ -176,8 +176,8 @@ export const BodyView = {
         <div class="card sync-terms">
           <ul class="body-rules">
             <li>In the morning, after the toilet, before eating or drinking.</li>
-            <li>At least 24 hours after training, so the pump is gone. Wait longer while a muscle is still sore.</li>
-            <li>Standing, muscles relaxed. Tape level and snug, not squeezing.</li>
+            <li>At least 48 hours after training, so pump and swelling are gone. Wait longer while a muscle is still sore.</li>
+            <li>Standing. Flex the muscle and measure its largest point; neck and waist stay relaxed. Tape level and snug, not squeezing.</li>
           </ul>
         </div>
         <p class="pref-foot mb-4">Fill in what you measured; the rest can stay empty. The grey numbers are your last ones.</p>
