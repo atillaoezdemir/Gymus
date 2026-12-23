@@ -5,6 +5,8 @@ import {
   deleteActiveProgram, getAppState, patchAppState, db
 } from './db.js';
 import { DrumPicker, vFooterSpace } from './components.js';
+import { parseProgramme, AI_PROMPT } from './programme-text.js';
+import { suggestExercises } from './exercise-names.js';
 
 const { ref, computed, reactive, watch } = Vue;
 
@@ -165,6 +167,50 @@ export const ImportExportView = {
 };
 
 
+// ── Exercise name with suggestions ───────────────────────────────────────────
+// Names the user already has, in the programme or in past workouts
+const ownNames = ref([]);
+async function loadOwnNames() {
+  const [templates, logs] = await Promise.all([db.sessionTemplates.toArray(), db.sessionLogs.toArray()]);
+  const names = [
+    ...templates.flatMap(t => (t.exercises || []).map(e => e.name)),
+    ...logs.reverse().flatMap(l => (l.exerciseLogs || []).map(e => e.exerciseName)),
+  ];
+  ownNames.value = [...new Set(names.map(n => n?.trim()).filter(Boolean))];
+}
+
+// The list unfolds under the name while typing; free text is always fine.
+const ExerciseNameField = {
+  props: { modelValue: String },
+  emits: ['update:modelValue'],
+  setup(props, { emit }) {
+    const typing = ref(false);
+    const input = ref(null);
+    const matches = computed(() => typing.value ? suggestExercises(props.modelValue || '', ownNames.value) : []);
+    function onInput(e) { typing.value = true; emit('update:modelValue', e.target.value); }
+    function choose(name) {
+      emit('update:modelValue', name);
+      typing.value = false;
+      input.value.blur();
+    }
+    return { typing, input, matches, onInput, choose };
+  },
+  template: `
+    <div class="ex-name">
+      <div class="flex items-center">
+        <input ref="input" class="ex-name-input" :value="modelValue" placeholder="Exercise name" aria-label="Exercise name"
+          autocomplete="off" autocorrect="off" enterkeyhint="done"
+          @input="onInput" @blur="typing=false" @keydown.enter="$event.target.blur()" @keydown.esc="typing=false" />
+        <slot></slot>
+      </div>
+      <!-- mousedown.prevent keeps the field focused, so the list is still there for the click -->
+      <div v-if="matches.length" class="ex-suggest" @mousedown.prevent>
+        <button v-for="name in matches" :key="name" type="button" @click="choose(name)">{{ name }}</button>
+      </div>
+    </div>
+  `
+};
+
 // ── Smooth drag-to-reorder ───────────────────────────────────────────────────
 // The list is not reordered while dragging: the held item follows the finger
 // and the items it passes slide out of the way. On release the item glides
@@ -244,7 +290,7 @@ function useDragSort(listRef, selector, commit) {
 const SessionEditor = {
   props: { session: Object, index: Number, total: Number, reviewing: Boolean },
   emits: ['next', 'prev', 'update'],
-  components: { DrumPicker },
+  components: { DrumPicker, ExerciseNameField },
   directives: { footerSpace: vFooterSpace },
   setup(props, { emit }) {
     const editingIdx = ref(null);
@@ -318,10 +364,9 @@ const SessionEditor = {
         :style="exSort.style(i)">
         <div v-if="session.exercises.length > 1" class="drag-handle card-grip" aria-label="Drag to reorder exercise"
           @touchstart.prevent="exSort.start($event, i)" @mousedown.prevent="exSort.start($event, i)" v-html="ICON_GRIP_LG"></div>
-        <div class="flex items-center mb-2">
-          <input v-model="ex.name" placeholder="Exercise name" style="font-size:16px; font-weight:600; background:transparent; border:none; outline:none; color:var(--text-primary); padding:0; flex:1; min-width:0;" />
+        <ExerciseNameField v-model="ex.name" class="mb-2">
           <button class="icon-btn text-danger ex-card-x" aria-label="Remove exercise" @click="removeExercise(i)" v-html="ICON_X"></button>
-        </div>
+        </ExerciseNameField>
         <div class="flex gap-4">
           <div style="flex:1;">
             <span class="text-xs text-secondary" style="font-weight:600; letter-spacing:1px; text-transform:uppercase; display:block; text-align:center;">Sets</span>
@@ -355,13 +400,53 @@ export const ConfigureCycleView = {
   directives: { footerSpace: vFooterSpace },
   emits: ['saved'],
   setup(_, { emit }) {
-    const step = ref('count');  // 'count' | 'sessions' | 'summary'
+    loadOwnNames();
+    const step = ref('count');  // 'count' | 'paste' | 'sessions' | 'summary'
     const sessionCount = ref(3);
     const sessions = ref([]);
     const curIdx = ref(0);
     const saving = ref(false);
 
+    // ── Programme pasted as text: read it, then hand it to the review ─────────
+    const pasteText = ref('');
+    const pasteError = ref('');
+    const copied = ref(false);
+    const imported = ref(null);   // { notes: [text] } once a pasted programme is under review
+
+    async function copyPrompt() {
+      try {
+        await navigator.clipboard.writeText(AI_PROMPT);
+        copied.value = true;
+        setTimeout(() => { copied.value = false; }, 2500);
+      } catch {
+        pasteError.value = "Couldn't copy. Your browser blocked the clipboard.";
+      }
+    }
+
+    function readPaste() {
+      const found = parseProgramme(pasteText.value);
+      if (!found.sessions.length) {
+        pasteError.value = 'No exercises found. Put each one on its own line, like “Bench Press 4x8”.';
+        return;
+      }
+      pasteError.value = '';
+      sessions.value = found.sessions.map((s, i) => ({
+        tempId: genId(), name: s.name, sessionIndex: i,
+        exercises: s.exercises.map(e => ({ ...blankExercise(), name: e.name, defaultSets: e.sets }))
+      }));
+      sessionCount.value = sessions.value.length;
+      const assumed = found.sessions.flatMap(s => s.exercises).filter(e => e.assumed).map(e => e.name);
+      const notes = [];
+      if (found.firstWeekOnly) notes.push('Only the first week was taken, because a cycle repeats by itself.');
+      if (assumed.length) notes.push(`No set count found, so set to 3: ${assumed.join(', ')}.`);
+      if (found.skipped.length) notes.push(`Left out: ${found.skipped.join(', ')}.`);
+      imported.value = { notes };
+      removed.value = null;
+      step.value = 'summary';
+    }
+
     function confirmCount() {
+      imported.value = null;
       sessions.value = Array.from({ length: sessionCount.value }, (_, i) => ({
         tempId: genId(), name: '', exercises: [], sessionIndex: i
       }));
@@ -462,7 +547,7 @@ export const ConfigureCycleView = {
       } finally { saving.value = false; }
     }
 
-    return { step, sessionCount, sessions, curIdx, confirmCount, updateSession, nextSession, prevSession, deleteSession, deleteExercise, reviewList, sessionSort, saveProg, saving, reviewing, editSession, removed, undoRemove, saveMissing, plural, ICON_GRIP, ICON_GRIP_LG, ICON_X };
+    return { pasteText, pasteError, copied, imported, copyPrompt, readPaste, step, sessionCount, sessions, curIdx, confirmCount, updateSession, nextSession, prevSession, deleteSession, deleteExercise, reviewList, sessionSort, saveProg, saving, reviewing, editSession, removed, undoRemove, saveMissing, plural, ICON_GRIP, ICON_GRIP_LG, ICON_X };
   },
   template: `
     <div>
@@ -477,7 +562,26 @@ export const ConfigureCycleView = {
             </p>
           </div>
           <button class="btn btn-primary mt-4" @click="confirmCount">Confirm →</button>
-          <RestoreBackup v-if="!hasProgram" variant="link" class="mt-4" />
+          <button class="text-action mt-4" style="color:var(--accent-dark);" @click="step='paste'">Have a programme as text? Paste it</button>
+          <RestoreBackup v-if="!hasProgram" variant="link" />
+        </div>
+
+        <!-- STEP: Paste -->
+        <div v-else-if="step === 'paste'" key="paste">
+          <p class="section-title">Paste a programme</p>
+          <p class="text-sm text-secondary mb-4" style="line-height:1.45;">From an AI assistant, a note or a table. Gymus takes the sessions, exercises and set counts; you check them before saving.</p>
+          <textarea class="input paste-area" v-model="pasteText" aria-label="Programme text" autocomplete="off" autocorrect="off" spellcheck="false"
+            placeholder="Day 1: Push&#10;Bench Press 4x8&#10;Lateral Raise 3x12&#10;&#10;Day 2: Pull&#10;Lat Pulldown 4x10" @input="pasteError=''"></textarea>
+          <button class="text-action mt-2" style="color:var(--accent-dark);" @click="copyPrompt" aria-live="polite">{{ copied ? 'Copied. Paste it into your AI assistant' : 'Copy a prompt for your AI assistant' }}</button>
+
+          <div class="footer-bar-spacer" v-footer-space></div>
+          <div class="footer-bar">
+            <p v-if="pasteError" class="footer-hint" role="alert">{{ pasteError }}</p>
+            <div class="flex gap-2">
+              <button class="btn btn-outline" style="flex:1;" @click="step='count'">Back</button>
+              <button class="btn btn-primary" style="flex:1;" :disabled="!pasteText.trim()" @click="readPaste">Review</button>
+            </div>
+          </div>
         </div>
 
         <!-- STEP: Sessions -->
@@ -497,6 +601,10 @@ export const ConfigureCycleView = {
         <div v-else-if="step === 'summary'" key="summary">
           <p class="section-title">Review your cycle</p>
           <p class="text-sm text-secondary mb-4" style="line-height:1.45;">You'll train these sessions in this order, then start again. Drag to reorder; tap Edit to change exercises.</p>
+          <div v-if="imported" class="mb-4">
+            <p v-for="n in imported.notes" :key="n" class="text-sm text-secondary paste-note">{{ n }}</p>
+            <button class="text-link paste-back" @click="step='paste'">Back to the text</button>
+          </div>
 
           <div ref="reviewList">
           <div v-for="(s, sIdx) in sessions" :key="s.tempId" class="card review-card" :style="sessionSort.style(sIdx)">
@@ -539,8 +647,9 @@ export const ConfigureCycleView = {
 export const EditProgrammeView = {
   props: { program: Object, templates: Array, activeTemplateId: { type: Number, default: null } },
   emits: ['deleted', 'refresh'],
-  components: { DrumPicker },
+  components: { DrumPicker, ExerciseNameField },
   setup(props, { emit }) {
+    loadOwnNames();
     const confirmDelete = ref(false);
     const editingTpl = ref(null);
 
@@ -700,10 +809,9 @@ export const EditProgrammeView = {
         </div>
 
         <div v-for="(ex, i) in editingTpl.exercises" :key="ex.id" class="card mb-2" style="padding:12px; border:1px solid var(--border);">
-          <div class="flex items-center justify-between mb-2">
-            <input v-model="ex.name" placeholder="Exercise name" style="font-size:16px; font-weight:600; background:transparent; border:none; outline:none; color:var(--text-primary); padding:0; flex:1;" />
+          <ExerciseNameField v-model="ex.name" class="mb-2">
             <button class="icon-btn text-danger" aria-label="Remove exercise" @click="removeEx(i)" v-html="ICON_X"></button>
-          </div>
+          </ExerciseNameField>
           <div class="flex gap-4">
             <div style="flex:1;">
               <span class="text-xs text-secondary" style="font-weight:600; letter-spacing:1px; text-transform:uppercase; display:block; text-align:center;">Sets</span>

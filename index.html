@@ -2483,6 +2483,18 @@
     /* ── Setup: exercise cards in the session editor ──
        Same grid as the review card: a 24px grip column centred 24px from the
        left edge, content 44px in on both sides, remove button mirrored right. */
+    /* Exercise name: suggestions unfold under the field while typing */
+    .ex-name-input { flex: 1; min-width: 0; padding: 0; border: 0; outline: 0; background: transparent; color: var(--text-primary); font-family: inherit; font-size: 16px; font-weight: 600; }
+    .ex-suggest { margin-top: 8px; border-radius: var(--radius-sm); background: var(--bg-card-alt); overflow: hidden; }
+    .ex-suggest button { display: block; width: 100%; min-height: 44px; padding: 8px 14px; border: 0; background: none; color: var(--text-primary); font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
+    .ex-suggest button + button { border-top: 1px solid var(--border); }
+    .ex-suggest button:active { background: var(--border); }
+
+    /* Paste a programme */
+    .paste-area { min-height: 260px; resize: none; line-height: 1.5; }
+    .paste-note { line-height: 1.45; margin-bottom: 4px; overflow-wrap: anywhere; }
+    button.text-link.paste-back { margin: 0; padding-left: 0; }
+
     .card.ex-card {
       position: relative;
       padding: 10px 44px 14px;

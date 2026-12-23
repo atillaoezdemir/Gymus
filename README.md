@@ -100,6 +100,8 @@ Then open <http://localhost:8000>. Service workers need `localhost` or HTTPS, so
 index.html          App shell, styles, root component and navigation
 session.js          Pre-session, active session, set entry and check-in
 setup.js            Cycle configuration, editing and JSON import/export
+programme-text.js   Reads a programme out of pasted text
+exercise-names.js   Exercise list and suggestions while typing
 analytics.js        Progress overview, exercise progress and history
 components.js       Drum picker, set indicator, stopwatch
 db.js               Dexie schema and data access
