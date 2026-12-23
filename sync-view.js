@@ -73,7 +73,7 @@ export const SyncView = {
         <p v-else class="pref-foot mb-4">Your account already syncs. Turn it on for this phone too.</p>
         <p class="pref-foot mb-4">We recommend saving a backup first, in Backup &amp; restore.</p>
         <button v-if="conflict === undefined && error" class="btn btn-primary" @click="compare">Try again</button>
-        <button v-else class="btn btn-primary" :disabled="busy || conflict === undefined || (!!conflict && !keep)" @click="turnOn">Turn on for this phone</button>
+        <button v-else class="btn btn-primary" :disabled="busy || conflict === undefined || (!!conflict && !keep)" @click="turnOn">Turn on sync</button>
       </template>
 
       <template v-else-if="!sync.on">
