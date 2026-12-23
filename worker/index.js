@@ -11,6 +11,7 @@
 import {
   validateMusicPost, validateEvent, validateRsvp, validateLeaderboardRow, validateProfile,
 } from '../social-rules.js';
+import { validateChanges, SYNC_LIMITS } from '../sync-rules.js';
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), {
   status,
@@ -138,6 +139,62 @@ async function handleApi(request, env, url) {
     await db.prepare('UPDATE users SET display_name = ? WHERE id = ? AND display_name != ?')
       .bind(value.displayName, me, value.displayName).run();
     return json({ ok: true, displayName: value.displayName });
+  }
+
+  // Workout sync (see migrations/0003_sync.sql). Nothing is stored for a user
+  // who has not turned it on.
+  if (path === '/api/sync/consent' && method === 'POST') {
+    await db.prepare('UPDATE users SET sync_consent_at = ?, sync_epoch = ? WHERE id = ? AND sync_epoch IS NULL')
+      .bind(now(), crypto.randomUUID(), me).run();
+    return json({ ok: true, userId: me });
+  }
+  if (path === '/api/sync' && method === 'GET') {
+    const since = Number(url.searchParams.get('since') || 0);
+    if (!Number.isSafeInteger(since) || since < 0) return fail(400, 'Bad cursor.');
+    const epoch = await db.prepare('SELECT sync_epoch FROM users WHERE id = ?').bind(me).first('sync_epoch');
+    if (!epoch) return json({ off: true });
+    const { results } = await db.prepare(
+      'SELECT id, data, deleted, seq FROM records WHERE user_id = ? AND seq > ? ORDER BY seq LIMIT ?')
+      .bind(me, since, SYNC_LIMITS.pullCount).all();
+    return json({
+      userId: me, epoch, records: results,
+      cursor: results.length ? results[results.length - 1].seq : since,
+      more: results.length === SYNC_LIMITS.pullCount,
+    });
+  }
+  if (path === '/api/sync' && method === 'POST') {
+    const input = await body();
+    const { value, error } = validateChanges(input.changes);
+    if (error) return fail(400, error);
+    const epoch = await db.prepare('SELECT sync_epoch FROM users WHERE id = ?').bind(me).first('sync_epoch');
+    if (!epoch || input.epoch !== epoch) return fail(409, 'Sync was reset. Try again.');
+    // One transaction: reserve the numbers, then write. An unchanged document
+    // is not written again.
+    await db.batch([
+      db.prepare('UPDATE users SET sync_seq = sync_seq + ? WHERE id = ?').bind(value.length, me),
+      ...value.map((c, i) => db.prepare(
+        `INSERT INTO records (user_id, id, data, deleted, seq)
+         VALUES (?, ?, ?, ?, (SELECT sync_seq FROM users WHERE id = ?) - ?)
+         ON CONFLICT (user_id, id) DO UPDATE SET data = excluded.data, deleted = excluded.deleted, seq = excluded.seq
+         WHERE records.data != excluded.data OR records.deleted != excluded.deleted`)
+        .bind(me, c.id, c.data ?? '', c.data === null ? 1 : 0, me, value.length - 1 - i)),
+    ]);
+    return json({ ok: true });
+  }
+
+  // Everything this user put on the server. The e-mail row stays while the
+  // address is on the Access list.
+  if (path === '/api/me/data' && method === 'DELETE') {
+    await db.batch([
+      db.prepare('DELETE FROM records WHERE user_id = ?').bind(me),
+      db.prepare('DELETE FROM music_posts WHERE user_id = ?').bind(me),
+      db.prepare('DELETE FROM event_rsvps WHERE user_id = ?').bind(me),
+      db.prepare('DELETE FROM events WHERE creator_id = ?').bind(me),
+      db.prepare('DELETE FROM leaderboard WHERE user_id = ?').bind(me),
+      db.prepare(`UPDATE users SET display_name = '', board_joined = 0, sync_consent_at = NULL,
+                  sync_epoch = NULL, sync_seq = 0 WHERE id = ?`).bind(me),
+    ]);
+    return json({ ok: true });
   }
 
   // Music

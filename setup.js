@@ -7,6 +7,7 @@ import {
 import { DrumPicker, vFooterSpace } from './components.js';
 import { parseProgramme, AI_PROMPT } from './programme-text.js';
 import { suggestExercises } from './exercise-names.js';
+import { sync } from './sync.js';
 
 const { ref, computed, reactive, watch, onMounted } = Vue;
 
@@ -63,11 +64,16 @@ const RestoreBackup = {
       busy.value = true;
       try {
         const { data } = pending.value;
-        await db.transaction('rw', TABLES.map(t => db[t]), async () => {
+        await db.transaction('rw', [...TABLES.map(t => db[t]), db.syncMeta], async () => {
           for (const t of TABLES) {
             await db[t].clear();
             if (data[t]?.length) await db[t].bulkAdd(JSON.parse(JSON.stringify(data[t])));
           }
+          // What was synced no longer describes this phone: compare afresh, and
+          // let the restored data win over the account's copy
+          const synced = await db.syncMeta.get('_state');
+          await db.syncMeta.clear();
+          if (synced) await db.syncMeta.put({ ...synced, cursor: 0, preferLocal: true });
         });
         location.reload();
       } catch (err) {
@@ -76,7 +82,7 @@ const RestoreBackup = {
         error.value = 'Restore failed: ' + err.message;
       }
     }
-    return { pending, error, busy, showInfo, pick, confirm, plural, ICON_RESTORE, ICON_CHEVRON, ICON_INFO };
+    return { sync, pending, error, busy, showInfo, pick, confirm, plural, ICON_RESTORE, ICON_CHEVRON, ICON_INFO };
   },
   template: `
     <div>
@@ -85,6 +91,7 @@ const RestoreBackup = {
         <p class="text-sm text-secondary" style="line-height:1.45; margin-bottom:14px;">
           {{ pending.name }} has {{ plural(pending.sessions, 'session template') }} and {{ plural(pending.logs, 'logged workout') }}.
           <template v-if="hasData"> Everything currently on this device will be replaced.</template>
+          <template v-if="sync.on"> Workouts saved to your account come back with the next sync.</template>
         </p>
         <div class="flex gap-2">
           <button class="btn btn-sm btn-ghost" :disabled="busy" @click="pending=null">Cancel</button>
@@ -122,6 +129,17 @@ const RestoreBackup = {
   `
 };
 
+export async function saveBackup() {
+  const out = {};
+  for (const t of TABLES) out[t] = await db[t].toArray();
+  const blob = new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `gymus-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
 export const ImportExportView = {
   props: { activeTemplateId: { type: Number, default: null } },
   components: { RestoreBackup },
@@ -132,21 +150,14 @@ export const ImportExportView = {
     const hasData = computed(() => !!counts.value && (counts.value.programs > 0 || counts.value.logs > 0));
 
     async function doExport() {
-      const out = {};
-      for (const t of TABLES) out[t] = await db[t].toArray();
-      const blob = new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `gymus-backup-${new Date().toISOString().slice(0, 10)}.json`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      await saveBackup();
       exported.value = true;
     }
-    return { counts, hasData, exported, doExport, plural, ICON_DOWNLOAD, ICON_CHEVRON };
+    return { sync, counts, hasData, exported, doExport, plural, ICON_DOWNLOAD, ICON_CHEVRON };
   },
   template: `
     <div v-if="counts">
-      <p class="text-sm text-secondary mb-4" style="line-height:1.45;">Your data lives only on this device. Save a backup file to keep it safe or move it to another phone.</p>
+      <p class="text-sm text-secondary mb-4" style="line-height:1.45;">{{ sync.on ? 'Your workouts are also saved to your account. A backup file is still worth keeping.' : 'Your data lives only on this device. Save a backup file to keep it safe or move it to another phone.' }}</p>
 
       <button v-if="hasData" class="action-row mb-2" @click="doExport">
         <span class="action-row-icon" v-html="ICON_DOWNLOAD"></span>

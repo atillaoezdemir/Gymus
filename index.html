@@ -1829,6 +1829,9 @@
       color: var(--text-muted);
     }
 
+    .sync-terms { padding: 16px; margin-bottom: 12px; font-size: 14px; line-height: 1.5; }
+    .sync-terms p + p { margin-top: 8px; }
+
     .confirm-card {
       padding: 16px;
       border-color: var(--border);
@@ -2764,6 +2767,7 @@
     import { weeklyTrainingStats } from './stats.js';
     import { getAllLogs } from './db.js';
     import './appearance.js';
+    import { startSync, syncSoon, syncNow, onSynced } from './sync.js';
 
     const { createApp, ref, reactive, computed, onMounted, nextTick } = Vue;
 
@@ -2894,6 +2898,8 @@
           await loadData();
           await nextTick();
           shellReady.value = true;
+          onSynced(loadData);
+          startSync();
           // Register service worker
           if ('serviceWorker' in navigator) {
             navigator.serviceWorker.register('./service-worker.js').catch(() => { });
@@ -2902,16 +2908,17 @@
 
         // Reload from DB on every navigation: views mutate appState (e.g. starting a
         // session) without telling App, so props would otherwise be stale on remount.
-        async function navigate(v) { closeMenu(); await loadData(); view.value = v; }
+        async function navigate(v) { closeMenu(); await loadData(); view.value = v; syncSoon(); }
 
-        async function onRefresh() { await loadData(); }
+        async function onRefresh() { await loadData(); syncSoon(); }
         async function onSessionDone() {
           await loadData();
+          syncNow();
           // Keep a joined leaderboard entry current; never block on it
           const displayName = readDisplayName();
           if (displayName) getAllLogs().then(logs => publishLeaderboardRow({ displayName, ...weeklyTrainingStats(logs) })).catch(() => { });
         }
-        async function onSetupSaved() { await loadData(); view.value = 'session'; }
+        async function onSetupSaved() { await loadData(); view.value = 'session'; syncSoon(); }
         function onGoSetup() { view.value = 'setup'; }
 
         const viewLabel = computed(() => ({ session: 'Session', setup: 'Programme', analytics: 'Progress', leaderboard: 'Leaderboard', events: 'Events', music: 'Music', settings: 'Settings' }[view.value]));

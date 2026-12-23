@@ -46,6 +46,13 @@ export const social = reactive({
   admin: false,
   displayName: store.get(NAME_KEY) || '',
   joined: store.get(JOINED_KEY) === '1',
+  // After the account's data was deleted: forget the name and the cached lists
+  // here too, or the next start would send the name up again
+  forgetProfile() {
+    this.displayName = '';
+    this.joined = false;
+    for (const key of [NAME_KEY, JOINED_KEY, PUBLISHED_KEY, ...['music', 'events', 'board'].map(k => CACHE_PREFIX + k)]) store.remove(key);
+  },
 });
 
 export const canUse = status => status === 'local' || status === 'server';
@@ -144,7 +151,7 @@ class OfflineError extends Error {
   constructor() { super("You're offline. Showing what this phone saw last."); this.offline = true; }
 }
 
-async function api(path, { method = 'GET', body } = {}) {
+export async function api(path, { method = 'GET', body } = {}) {
   let res;
   try {
     res = await fetch('/api' + path, {

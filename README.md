@@ -20,7 +20,8 @@ Gymus is a Progressive Web App built for one person and one phone. Add it to you
 - **Per-exercise notes** carry over to the next time you do that session.
 - **Before-and-after check-ins.** Sleep, recovery, pain, stress and motivation before training; session RPE, performance and enjoyment afterwards, followed by a free-text note.
 - **Progress.** Cycle totals, a training calendar and monthly check-in averages, plus per-exercise top weight, estimated 1RM, records and a full session history.
-- **Offline first.** A service worker caches every asset; nothing is ever sent to a server.
+- **Offline first.** A service worker caches every asset; the app works without a network.
+- **Optional sync.** On the invite-only Cloudflare copy, you can turn on sync in **Settings → Sync** to keep your programme and workouts on your account. It is off until you agree to it.
 - **Backup.** Export all data as JSON and import it again on another device.
 
 ## UI & UX
@@ -113,7 +114,7 @@ docs/screenshots/   Images used in this README
 
 ## Data and privacy
 
-- Everything is stored in IndexedDB in your browser. There is no account, no server and no analytics.
+- Everything is stored in IndexedDB in your browser. There are no analytics. Unless you turn on sync (Cloudflare copy only), no workout leaves your device.
 - On startup Gymus asks the browser for persistent storage so iOS is less likely to evict your data.
 - Deleting the home-screen app or clearing Safari website data deletes your history. **Export a JSON backup regularly** from **Settings → Backup & restore**.
 

@@ -11,6 +11,8 @@
 import { ACCENTS, readAppearance, setAppearance } from './appearance.js';
 import { social, ready, saveDisplayName, LIMITS } from './social.js';
 import { ImportExportView } from './setup.js';
+import { SyncView } from './sync-view.js';
+import { sync } from './sync.js';
 import { REST_CHOICES, readRestReminder, saveRestReminder, primeSound, playRestSound } from './sound.js';
 
 const { ref, computed, watch, onUnmounted } = Vue;
@@ -22,13 +24,13 @@ const THEMES = [
 ];
 
 // Settings that open a page of their own
-const TITLES = { rest: 'Rest reminder', backup: 'Backup & restore' };
+const TITLES = { rest: 'Rest reminder', sync: 'Sync', backup: 'Backup & restore' };
 
 const restLabel = secs => `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
 
 export const SettingsView = {
   props: { activeTemplateId: { type: Number, default: null } },
-  components: { ImportExportView },
+  components: { ImportExportView, SyncView },
   setup() {
     const page = ref('');          // '' = the list, else a row id
     const open = id => { page.value = id; window.scrollTo(0, 0); };
@@ -90,7 +92,7 @@ export const SettingsView = {
     const nameFailed = computed(() => !!nameState.value && !['saving', 'saved'].includes(nameState.value));
 
     return {
-      page, open, back, TITLES,
+      page, open, back, TITLES, sync,
       THEMES, accents: ACCENTS, appearance, accent, setTheme, setAccent,
       rest, restChoices, restLabel, setRest, toggleRest, trySound, soundFailed,
       name, nameNote, nameFailed, onNameInput, onNameBlur, LIMITS,
@@ -148,6 +150,11 @@ export const SettingsView = {
         <section class="pref-group">
           <p class="label pref-head">Data</p>
           <div class="pref-list">
+            <button class="pref-row" @click="open('sync')">
+              <span class="pref-name">Sync</span>
+              <span class="pref-value">{{ sync.on ? 'On' : 'Off' }}</span>
+              <svg class="pref-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+            </button>
             <button class="pref-row" @click="open('backup')">
               <span class="pref-name">Backup &amp; restore</span>
               <svg class="pref-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
@@ -181,6 +188,8 @@ export const SettingsView = {
           <button class="btn btn-outline btn-sm mt-3" @click="trySound">Play sound</button>
           <p v-if="soundFailed" class="pref-foot text-danger">This browser could not play the sound.</p>
         </template>
+
+        <SyncView v-else-if="page === 'sync'" />
 
         <ImportExportView v-else-if="page === 'backup'" :active-template-id="activeTemplateId" />
 

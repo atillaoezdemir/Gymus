@@ -9,6 +9,8 @@ db.version(1).stores({
   appState:         'id',
   exerciseDefaults: 'exerciseId'   // persistent drum value per exercise
 });
+// Sync bookkeeping only (sync.js). Not part of backups.
+db.version(2).stores({ syncMeta: 'key' });
 
 // ── Boot ─────────────────────────────────────────────────────────────────────
 async function initDB() {
@@ -60,6 +62,8 @@ async function getTemplates(programId) {
 
 async function saveTemplate(tpl) {
   const clean = plain(tpl);
+  // The permanent id sync matches sessions by; an edit must not drop it
+  if (!clean.uid) clean.uid = (clean.id && (await db.sessionTemplates.get(clean.id))?.uid) || crypto.randomUUID();
   if (clean.id) { await db.sessionTemplates.put(clean); return clean.id; }
   return db.sessionTemplates.add(clean);
 }
