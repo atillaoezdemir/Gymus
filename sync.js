@@ -219,7 +219,7 @@ async function round() {
   let records = [];
   for (;;) {
     const res = await api('/sync?since=' + cursor);
-    if (res.off) {   // the account's data was deleted from another device
+    if (res.off) {   // the account's data was deleted on the server
       await forget();
       return false;
     }
@@ -380,12 +380,4 @@ async function forget() {
   sync.on = false;
   sync.state = 'idle';
   sync.lastAt = null;
-}
-
-export async function deleteServerData() {
-  clearTimeout(timer);
-  if (running) await running;
-  await api('/me/data', { method: 'DELETE' });
-  await forget();
-  social.forgetProfile();
 }

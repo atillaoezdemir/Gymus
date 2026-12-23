@@ -188,21 +188,6 @@ async function handleApi(request, env, url) {
     return json({ ok: true });
   }
 
-  // Everything this user put on the server. The e-mail row stays while the
-  // address is on the Access list.
-  if (path === '/api/me/data' && method === 'DELETE') {
-    await db.batch([
-      db.prepare('DELETE FROM records WHERE user_id = ?').bind(me),
-      db.prepare('DELETE FROM music_posts WHERE user_id = ?').bind(me),
-      db.prepare('DELETE FROM event_rsvps WHERE user_id = ?').bind(me),
-      db.prepare('DELETE FROM events WHERE creator_id = ?').bind(me),
-      db.prepare('DELETE FROM leaderboard WHERE user_id = ?').bind(me),
-      db.prepare(`UPDATE users SET display_name = '', board_joined = 0, sync_consent_at = NULL,
-                  sync_epoch = NULL, sync_seq = 0 WHERE id = ?`).bind(me),
-    ]);
-    return json({ ok: true });
-  }
-
   // Music
   if (path === '/api/music' && method === 'GET') {
     const { results } = await db.prepare(

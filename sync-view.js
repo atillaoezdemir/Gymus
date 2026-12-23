@@ -1,7 +1,7 @@
-// sync-view.js — Settings → Sync: the consent, the status and the way out.
+// sync-view.js — Settings → Sync: the consent and the status.
 
 import { social, refreshMe, signIn } from './social.js';
-import { sync, turnOnSync, turnOffSync, syncNow, deleteServerData, programmeConflict } from './sync.js';
+import { sync, turnOnSync, turnOffSync, syncNow, programmeConflict } from './sync.js';
 import { saveBackup } from './setup.js';
 
 const { ref, computed, watch } = Vue;
@@ -14,8 +14,6 @@ export const SyncView = {
     const busy = ref(false);
     const error = ref('');
     const saved = ref(false);
-    const confirmDelete = ref(false);
-    const deleted = ref(false);
 
     async function run(task) {
       busy.value = true;
@@ -33,9 +31,8 @@ export const SyncView = {
     }
     watch(() => checked.value && social.status === 'server' && social.syncOn && !sync.on,
       joining => { if (joining) { conflict.value = undefined; keep.value = ''; compare(); } }, { immediate: true });
-    const turnOn = () => run(async () => { deleted.value = false; await turnOnSync(keep.value || undefined); });
+    const turnOn = () => run(async () => { await turnOnSync(keep.value || undefined); });
     const backup = () => run(async () => { await saveBackup(); saved.value = true; });
-    const remove = () => run(async () => { await deleteServerData(); confirmDelete.value = false; deleted.value = true; });
 
     const status = computed(() => {
       if (sync.state === 'syncing') return 'Syncing…';
@@ -47,7 +44,7 @@ export const SyncView = {
     });
     const signedOut = computed(() => social.status === 'signed-out' || sync.state === 'signed-out');
 
-    return { social, sync, signIn, checked, conflict, keep, compare, busy, error, saved, confirmDelete, deleted, turnOn, turnOffSync, syncNow, backup, remove, status, signedOut };
+    return { social, sync, signIn, checked, conflict, keep, compare, busy, error, saved, turnOn, turnOffSync, syncNow, backup, status, signedOut };
   },
   template: `
     <div>
@@ -87,11 +84,10 @@ export const SyncView = {
           <p><strong>What is saved:</strong> your programme and logged workouts, including check-in answers (sleep, recovery, pain, stress, motivation) and notes.</p>
           <p><strong>Where:</strong> on a Cloudflare server, tied to your e-mail address.</p>
           <p><strong>Who sees it:</strong> other members can't. The person who runs this Gymus can technically read the database.</p>
-          <p><strong>Your choice:</strong> Gymus works without sync. You can turn it off or delete the server copy here at any time.</p>
+          <p><strong>Your choice:</strong> Gymus works without sync. You can turn it off here. To delete the server copy, ask whoever invited you.</p>
         </div>
         <button class="btn btn-outline btn-sm mb-2" :disabled="busy" @click="backup">{{ saved ? 'Backup saved' : 'Save a backup first' }}</button>
         <button class="btn btn-primary" :disabled="busy" @click="turnOn">I agree, turn on sync</button>
-        <p v-if="deleted" class="pref-foot">The server copy is deleted. Everything on this phone is still here.</p>
       </template>
 
       <template v-else>
@@ -102,18 +98,8 @@ export const SyncView = {
         </div>
       </template>
 
-      <!-- Offered whether or not this phone syncs: the account may still hold data -->
-      <template v-if="social.status !== 'local' && !signedOut">
-        <div v-if="confirmDelete" class="card confirm-card mt-3">
-          <p style="font-weight:700; margin-bottom:4px;">Delete your server data?</p>
-          <p class="text-sm text-secondary" style="line-height:1.45; margin-bottom:14px;">Removes your synced workouts, name, songs, events and leaderboard entry from the server, for every device. What is on this phone stays.</p>
-          <div class="flex gap-2">
-            <button class="btn btn-sm btn-ghost" :disabled="busy" @click="confirmDelete=false">Cancel</button>
-            <button class="btn btn-sm btn-danger" :disabled="busy" @click="remove">Delete</button>
-          </div>
-        </div>
-        <p v-else class="link-row mt-3"><button class="text-link" @click="confirmDelete=true">Delete my data from the server</button></p>
-      </template>
+      <!-- The terms say this themselves -->
+      <p v-if="checked && (sync.on || social.syncOn)" class="pref-foot">To delete your server data, ask whoever invited you.</p>
 
       <p v-if="error" class="pref-foot text-danger">{{ error }}</p>
     </div>

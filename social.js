@@ -47,14 +47,6 @@ export const social = reactive({
   displayName: store.get(NAME_KEY) || '',
   joined: store.get(JOINED_KEY) === '1',
   syncOn: false,          // this account has agreed to sync (from the server)
-  // After the account's data was deleted: forget the name and the cached lists
-  // here too, or the next start would send the name up again
-  forgetProfile() {
-    this.displayName = '';
-    this.joined = false;
-    this.syncOn = false;
-    for (const key of [NAME_KEY, JOINED_KEY, PUBLISHED_KEY, ...['music', 'events', 'board'].map(k => CACHE_PREFIX + k)]) store.remove(key);
-  },
 });
 
 export const canUse = status => status === 'local' || status === 'server';
