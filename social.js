@@ -298,7 +298,10 @@ export function signIn({ forSync = false } = {}) {
 
 // Signed in already: signs out first, so the sign-in page (where a passkey is
 // set up) is shown
-export function openPasskeySetup() {
+export async function openPasskeySetup() {
+  // Ask first: with a session that has run out, signing out would make them
+  // sign in twice
+  await checkServer();
   if (social.status === 'signed-out') return signIn();
   rememberScreen();
   location.href = '/api/passkey';

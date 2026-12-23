@@ -135,7 +135,12 @@ export const DeleteDataView = {
 // Settings → Profile → Passkey: the way to the sign-in page, and what to tap there
 export const PasskeyView = {
   setup() {
-    return { openPasskeySetup };
+    const opening = ref(false);
+    function setUp() {
+      opening.value = true;
+      openPasskeySetup();
+    }
+    return { opening, setUp };
   },
   template: `
     <div>
@@ -148,7 +153,7 @@ export const PasskeyView = {
           <li>Confirm with an e-mailed code, one last time.</li>
         </ol>
       </div>
-      <button class="btn btn-primary" @click="openPasskeySetup">Set up a passkey</button>
+      <button class="btn btn-primary" :disabled="opening" @click="setUp">{{ opening ? 'Opening the sign-in page…' : 'Set up a passkey' }}</button>
     </div>
   `,
 };
