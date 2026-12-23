@@ -13,23 +13,23 @@ const { ref, computed, onMounted, onUnmounted } = Vue;
 // as <id>L and <id>R.
 const PARTS = [
   { id: 'weight', label: 'Weight', unit: 'kg',
-    how: 'In the morning, after the toilet and before eating or drinking, on the same scale, with little or no clothing.' },
+    how: 'Same scale each time, with little or no clothing.' },
   { id: 'neck', label: 'Neck',
-    how: 'Just below the Adam\'s apple, tape level all round. Look straight ahead, shoulders relaxed.' },
+    how: 'Just below the Adam\'s apple, looking straight ahead.' },
   { id: 'shoulders', label: 'Shoulders',
-    how: 'Around the widest point of the shoulder muscles, across chest and upper back. Arms hanging relaxed.' },
+    how: 'Around the widest point of the shoulder muscles, across chest and upper back.' },
   { id: 'chest', label: 'Chest',
-    how: 'At nipple height, tape level across the back. Arms down, after a normal breath out.' },
+    how: 'At nipple height, after a normal breath out.' },
   { id: 'arm', label: 'Arm', sides: true,
-    how: 'Upper arm, halfway between the bony tip of the shoulder and the point of the elbow. Arm hanging relaxed, not flexed.' },
+    how: 'Halfway between the bony tip of the shoulder and the point of the elbow, arm hanging.' },
   { id: 'waist', label: 'Waist',
-    how: 'Halfway between the lowest rib and the top of the hip bone, about navel height. After a normal breath out, belly not pulled in.' },
+    how: 'Halfway between the lowest rib and the top of the hip bone, about navel height, after a normal breath out.' },
   { id: 'hips', label: 'Hips',
-    how: 'Around the widest part of the buttocks, feet together, tape level.' },
+    how: 'Around the widest part of the buttocks, feet together.' },
   { id: 'thigh', label: 'Thigh', sides: true,
-    how: 'Halfway between the hip crease and the top of the kneecap. Stand with your weight on both feet, muscle relaxed.' },
+    how: 'Halfway between the hip crease and the top of the kneecap.' },
   { id: 'calf', label: 'Calf', sides: true,
-    how: 'Around the widest point. Stand with your weight on both feet.' },
+    how: 'Around the widest point.' },
 ].map(p => ({ unit: 'cm', ...p }));
 
 // The stored values: one per part, two for a part with sides
@@ -173,6 +173,13 @@ export const BodyView = {
     <div class="main-content">
       <template v-if="form">
         <p class="section-title">{{ form.id == null ? 'New measurement' : 'Edit measurement' }}</p>
+        <div class="card sync-terms">
+          <ul class="body-rules">
+            <li>In the morning, after the toilet, before eating or drinking.</li>
+            <li>At least 24 hours after training, so the pump is gone. Wait longer while a muscle is still sore.</li>
+            <li>Standing, muscles relaxed. Tape level and snug, not squeezing.</li>
+          </ul>
+        </div>
         <p class="pref-foot mb-4">Fill in what you measured; the rest can stay empty. The grey numbers are your last ones.</p>
         <div class="pref-list mb-4">
           <label class="pref-row pref-row--static">
@@ -203,7 +210,7 @@ export const BodyView = {
 
       <template v-else-if="entries">
         <p class="section-title">Body</p>
-        <p class="pref-foot mb-4">{{ latest ? 'Last measured ' + since + '.' : 'Measure every couple of months, at the same time of day, to see how each part changes.' }}</p>
+        <p class="pref-foot mb-4">{{ latest ? 'Last measured ' + since + '.' : 'Measure every couple of months to see how each part changes.' }}</p>
         <button class="btn btn-primary mb-4" @click="edit()">New measurement</button>
 
         <template v-if="rows.length">
