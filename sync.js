@@ -5,7 +5,8 @@
 // It never runs while a workout is in progress, and sends nothing per set.
 //
 // What travels: one document for the programme (with its sessions and where
-// you are in the cycle) and one per logged workout. Local numeric ids stay on
+// you are in the cycle), one per logged workout and one per day of body
+// measurements. Local numeric ids stay on
 // the device; sessions are matched by a permanent `uid`, workouts by the
 // moment they started.
 //
@@ -16,11 +17,14 @@
 
 import { db } from './db.js';
 import { api, social, ready } from './social.js';
-import { SYNC_LIMITS } from './sync-rules.js';
+import { SYNC_LIMITS, canDelete } from './sync-rules.js';
 
 const { reactive, watch } = Vue;
 
-const STATE = '_state';   // { key, on, off, owner, epoch, cursor, preferLocal, keepProgramme, lastAt }
+const STATE = '_state';   // { key, on, off, owner, epoch, cursor, kinds, preferLocal, keepProgramme, lastAt }
+// Raised when a new kind of document appears: the phone then reads the account
+// from the start once, to get what an older version was not sent
+const KINDS = 2;
 
 // state: 'idle' | 'syncing' | 'offline' | 'signed-out' | 'other-account' | 'error'
 export const sync = reactive({ on: false, state: 'idle', lastAt: null, error: '' });
@@ -87,6 +91,7 @@ async function localDocs() {
     const { id, templateId, ...doc } = log;
     add(logKey(log), doc);
   }
+  for (const { id, ...doc } of await db.measurements.toArray()) add('measure:' + doc.date, doc);
   return docs;
 }
 
@@ -130,7 +135,7 @@ async function relinkLogs() {
   });
 }
 
-const tables = () => [db.programs, db.sessionTemplates, db.sessionLogs, db.appState, db.syncMeta];
+const tables = () => [db.programs, db.sessionTemplates, db.sessionLogs, db.measurements, db.appState, db.syncMeta];
 
 // Merge what came from the account. Where both sides changed, this phone wins
 // if it had synced that document before (it is the newer edit); on a first sync
@@ -152,6 +157,10 @@ function merge(records, preferLocal, keepProgramme) {
       if (r.deleted) {
         // Only something this phone had synced, and not changed since
         if (r.id === 'programme' && here && here === last) { await applyProgramme(null); applied.push(r.id); }
+        if (r.id.startsWith('measure:') && here && here === last) {
+          await db.measurements.where('date').equals(r.id.slice(8)).delete();
+          applied.push(r.id);
+        }
         if (here === last) await db.syncMeta.delete(r.id);
         continue;
       }
@@ -165,7 +174,11 @@ function merge(records, preferLocal, keepProgramme) {
         continue;
       }
       if (r.id === 'programme') await applyProgramme(doc);
-      else await db.sessionLogs.put({ ...doc, templateId: null, ...(logIds.has(r.id) ? { id: logIds.get(r.id) } : {}) });
+      else if (r.id.startsWith('measure:')) {
+        const id = (await db.measurements.where('date').equals(doc.date).first())?.id;
+        await db.measurements.put({ ...doc, ...(id != null ? { id } : {}) });
+      }
+      else if (r.id.startsWith('log:')) await db.sessionLogs.put({ ...doc, templateId: null, ...(logIds.has(r.id) ? { id: logIds.get(r.id) } : {}) });
       applied.push(r.id);
     }
 
@@ -186,7 +199,7 @@ async function pending() {
   const meta = new Map((await db.syncMeta.toArray()).filter(m => m.key !== STATE).map(m => [m.key, m.hash]));
   const changes = [...local].filter(([key, d]) => meta.get(key) !== d.hash)
     .map(([key, d]) => ({ id: key, data: d.data, hash: d.hash }));
-  if (meta.has('programme') && !local.has('programme')) changes.push({ id: 'programme', data: null });
+  for (const key of meta.keys()) if (canDelete(key) && !local.has(key)) changes.push({ id: key, data: null });
   return changes;
 }
 
@@ -215,10 +228,10 @@ async function round() {
   sync.state = 'syncing';
 
   // Download
-  let cursor = state.cursor || 0;
+  let cursor = state.kinds === KINDS ? state.cursor || 0 : 0;
   let records = [];
   for (;;) {
-    const res = await api('/sync?since=' + cursor);
+    const res = await api(`/sync?since=${cursor}&v=${KINDS}`);
     if (res.off) {   // the account's data was deleted on the server
       await forget();
       return false;
@@ -239,7 +252,7 @@ async function round() {
 
   const changed = await merge(records, !!state.preferLocal, !!state.keepProgramme);
   if (changed === null) { sync.state = 'idle'; return false; }   // a workout started meanwhile
-  await writeState({ cursor, preferLocal: false, keepProgramme: false });
+  await writeState({ cursor, kinds: KINDS, preferLocal: false, keepProgramme: false });
 
   // Upload
   for (const batch of batches(await pending())) {

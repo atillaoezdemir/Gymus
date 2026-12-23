@@ -28,12 +28,17 @@ stays what the app reads.
 - Consent is per account, asked once. Another device of theirs starts by
   itself when it has no programme, and asks in one line when it has one. If
   the two programmes differ, the user picks which to keep; workouts merge.
-- One document for the programme, one per logged workout, stored as the app's
+- One document for the programme, one per logged workout, one per day of
+  body measurements, stored as the app's
   JSON in `records`. A device asks for what changed since its cursor, then
   uploads what differs from the fingerprints in its `syncMeta` table.
 - Runs on app start, on coming back after 5 minutes, after a workout and after
   an edit. Never during a workout; nothing is sent per set.
-- Logged workouts are never deleted by sync. Only the programme can be.
+- Logged workouts are never deleted by sync. The programme and body
+  measurements can be.
+- Body measurements travel as one document per day (`measure:YYYY-MM-DD`).
+  They are only sent to a phone that asks with `v=2`: an older version would
+  take them for workouts.
 - Conflicts: a device that had synced the document before wins with its edit;
   on a first sync the account wins (after restoring a backup, the backup wins).
 - Settings → Data → Delete server data removes everything but the e-mail row.

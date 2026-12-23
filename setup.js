@@ -22,7 +22,7 @@ function blankExercise() {
 }
 
 // ── Backup: export / restore ─────────────────────────────────────────────────
-const TABLES = ['programs', 'sessionTemplates', 'sessionLogs', 'appState', 'exerciseDefaults'];
+const TABLES = ['programs', 'sessionTemplates', 'sessionLogs', 'appState', 'exerciseDefaults', 'measurements'];
 
 const ICON_DOWNLOAD = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></svg>`;
 const ICON_RESTORE = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V9"/><path d="M7 14l5-5 5 5"/><path d="M5 4h14"/></svg>`;
@@ -67,6 +67,8 @@ const RestoreBackup = {
         const { data } = pending.value;
         await db.transaction('rw', [...TABLES.map(t => db[t]), db.syncMeta], async () => {
           for (const t of TABLES) {
+            // A backup from before measurements existed leaves them alone
+            if (t === 'measurements' && !data[t]) continue;
             await db[t].clear();
             if (data[t]?.length) await db[t].bulkAdd(JSON.parse(JSON.stringify(data[t])));
           }
@@ -147,8 +149,9 @@ export const ImportExportView = {
   setup() {
     const counts = ref(null);
     const exported = ref(false);
-    Promise.all([db.programs.count(), db.sessionLogs.count()]).then(([programs, logs]) => { counts.value = { programs, logs }; });
-    const hasData = computed(() => !!counts.value && (counts.value.programs > 0 || counts.value.logs > 0));
+    Promise.all([db.programs.count(), db.sessionLogs.count(), db.measurements.count()])
+      .then(([programs, logs, measured]) => { counts.value = { programs, logs, measured }; });
+    const hasData = computed(() => !!counts.value && (counts.value.programs > 0 || counts.value.logs > 0 || counts.value.measured > 0));
 
     async function doExport() {
       await saveBackup();
@@ -164,7 +167,7 @@ export const ImportExportView = {
         <span class="action-row-icon" v-html="ICON_DOWNLOAD"></span>
         <span class="action-row-text">
           <span class="action-row-title">{{ exported ? 'Backup saved' : 'Save backup' }}</span>
-          <span class="action-row-sub">Programme and {{ plural(counts.logs, 'logged workout') }} as a JSON file</span>
+          <span class="action-row-sub">Programme, {{ plural(counts.logs, 'logged workout') }} and measurements as a JSON file</span>
         </span>
         <span class="action-row-chev" v-html="ICON_CHEVRON"></span>
       </button>

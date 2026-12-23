@@ -11,6 +11,8 @@ db.version(1).stores({
 });
 // Sync bookkeeping only (sync.js). Not part of backups.
 db.version(2).stores({ syncMeta: 'key' });
+// Body measurements (body.js), one entry per day
+db.version(3).stores({ measurements: '++id, &date' });
 
 // ── Boot ─────────────────────────────────────────────────────────────────────
 async function initDB() {

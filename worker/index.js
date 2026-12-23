@@ -169,8 +169,10 @@ async function handleApi(request, env, url) {
     if (!Number.isSafeInteger(since) || since < 0) return fail(400, 'Bad cursor.');
     const epoch = await db.prepare('SELECT sync_epoch FROM users WHERE id = ?').bind(me).first('sync_epoch');
     if (!epoch) return json({ off: true });
+    // A phone still on an older version would take measurements for workouts
+    const older = url.searchParams.get('v') === '2' ? '' : "AND id NOT LIKE 'measure:%'";
     const { results } = await db.prepare(
-      'SELECT id, data, deleted, seq FROM records WHERE user_id = ? AND seq > ? ORDER BY seq LIMIT ?')
+      `SELECT id, data, deleted, seq FROM records WHERE user_id = ? AND seq > ? ${older} ORDER BY seq LIMIT ?`)
       .bind(me, since, SYNC_LIMITS.pullCount).all();
     return json({
       userId: me, epoch, records: results,

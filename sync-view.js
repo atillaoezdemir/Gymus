@@ -78,7 +78,7 @@ export const SyncView = {
 
       <template v-else-if="!sync.on">
         <div class="card sync-terms">
-          <p><strong>What is saved:</strong> your programme and logged workouts, including check-in answers (sleep, recovery, pain, stress, motivation) and notes.</p>
+          <p><strong>What is saved:</strong> your programme, body measurements and logged workouts, including check-in answers (sleep, recovery, pain, stress, motivation) and notes.</p>
           <p><strong>Where:</strong> on a Cloudflare server, tied to your e-mail address.</p>
           <p><strong>Who sees it:</strong> other members can't. The person who runs this Gymus can technically read the database.</p>
           <p><strong>Your choice:</strong> Gymus works without sync. You can turn it off here, and delete the server copy under Settings → Data.</p>
@@ -124,7 +124,7 @@ export const DeleteDataView = {
         <button class="btn btn-primary btn-sm" @click="signIn()">Sign in</button>
       </template>
       <template v-else>
-        <p class="pref-foot mb-4">Removes your synced workouts, name, songs, events and leaderboard entry from the server, for every device. What is on this phone stays. We recommend saving a backup first, in Backup &amp; restore.</p>
+        <p class="pref-foot mb-4">Removes your synced workouts and measurements, name, songs, events and leaderboard entry from the server, for every device. What is on this phone stays. We recommend saving a backup first, in Backup &amp; restore.</p>
         <button class="btn btn-danger" :disabled="busy" @click="remove">{{ busy ? 'Deleting…' : 'Delete server data' }}</button>
       </template>
       <p v-if="error" class="pref-foot text-danger">{{ error }}</p>
