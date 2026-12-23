@@ -5,6 +5,7 @@ import {
   getLogsForTemplate, getLastLogForTemplate,
   addSessionLog, putSessionLog
 } from './db.js';
+import { SyncInvite } from './sync-invite.js';
 import { DrumPicker, SetIndicator, useStopwatch, ValueWheel, vFooterSpace } from './components.js';
 import { weeklyTrainingStats, ordinal } from './stats.js';
 import { buzz } from './appearance.js';
@@ -160,6 +161,7 @@ export const CheckIn = {
 // ── No Program View ───────────────────────────────────────────────────────────
 export const NoProgramView = {
   emits: ['go-setup'],
+  components: { SyncInvite },
   template: `
     <div class="main-content" style="display:flex; flex-direction:column; justify-content:center; min-height:60vh;">
       <div class="card" style="text-align:center; padding:40px 28px;">
@@ -169,6 +171,7 @@ export const NoProgramView = {
           You don't have a programme yet.<br>Set one up and get to work.
         </p>
         <button class="btn btn-primary" @click="$emit('go-setup')">Configure training →</button>
+        <SyncInvite />
       </div>
     </div>
   `
@@ -178,6 +181,7 @@ export const NoProgramView = {
 export const PreSessionView = {
   props: { tpl: Object, appState: Object },
   emits: ['start', 'skip'],
+  components: { SyncInvite },
   directives: { footerSpace: vFooterSpace },
   setup(props) {
     const lastDate = ref(null);
@@ -215,6 +219,7 @@ export const PreSessionView = {
           </div>
         </div>
       </div>
+      <SyncInvite variant="card" />
       <div class="footer-bar-spacer" v-footer-space></div>
       <div class="footer-bar">
         <div class="flex gap-2">

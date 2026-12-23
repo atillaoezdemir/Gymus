@@ -8,6 +8,7 @@ import { DrumPicker, vFooterSpace } from './components.js';
 import { parseProgramme, AI_PROMPT } from './programme-text.js';
 import { suggestExercises } from './exercise-names.js';
 import { sync } from './sync.js';
+import { SyncInvite } from './sync-invite.js';
 
 const { ref, computed, reactive, watch, onMounted } = Vue;
 
@@ -508,7 +509,7 @@ const SessionEditor = {
 // ── Configure Cycle View ──────────────────────────────────────────────────────
 export const ConfigureCycleView = {
   props: { hasProgram: Boolean },
-  components: { DrumPicker, SessionEditor, RestoreBackup },
+  components: { DrumPicker, SessionEditor, RestoreBackup, SyncInvite },
   directives: { footerSpace: vFooterSpace },
   emits: ['saved'],
   setup(_, { emit }) {
@@ -676,6 +677,7 @@ export const ConfigureCycleView = {
           <button class="btn btn-primary mt-4" @click="confirmCount">Confirm →</button>
           <button class="text-action mt-4" style="color:var(--accent-dark);" @click="step='paste'">Have a programme as text? Paste it</button>
           <RestoreBackup v-if="!hasProgram" variant="link" />
+          <SyncInvite v-if="!hasProgram" />
         </div>
 
         <!-- STEP: Paste -->

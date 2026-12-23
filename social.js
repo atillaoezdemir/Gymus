@@ -273,8 +273,17 @@ export function ready() {
   return readyPromise;
 }
 
+// The sign-in page reloads the app, so remember the screen it was asked from
+const RETURN_KEY = 'gymus-after-signin';
+export function takeReturnView() {
+  const saved = store.json(RETURN_KEY);
+  store.remove(RETURN_KEY);
+  return saved && Date.now() - saved.at < 15 * 60_000 ? saved.view : null;
+}
+
 // Goes through the Access sign-in page and comes back to the app
 export function signIn() {
+  store.set(RETURN_KEY, JSON.stringify({ view: document.documentElement.dataset.view || '', at: Date.now() }));
   location.href = '/api/login?to=' + encodeURIComponent(location.pathname + location.search);
 }
 

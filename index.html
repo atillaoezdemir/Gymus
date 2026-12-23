@@ -1829,6 +1829,11 @@
       color: var(--text-muted);
     }
 
+    .sync-invite { padding: 16px 16px 8px; margin-bottom: 16px; }
+    .sync-invite-title { font-weight: 700; margin-bottom: 2px; }
+    .sync-invite-actions { display: flex; justify-content: space-between; margin-top: 4px; }
+    .sync-invite-actions .text-link { margin: 0; min-height: 44px; }
+
     .sync-terms { padding: 16px; margin-bottom: 12px; font-size: 14px; line-height: 1.5; }
     .sync-terms p + p { margin-top: 8px; }
 
@@ -2763,13 +2768,13 @@
     import { MusicView } from './music.js';
     import { EventsView } from './events.js';
     import { LeaderboardView } from './leaderboard.js';
-    import { readDisplayName, publishLeaderboardRow } from './social.js';
+    import { readDisplayName, publishLeaderboardRow, takeReturnView } from './social.js';
     import { weeklyTrainingStats } from './stats.js';
     import { getAllLogs } from './db.js';
     import './appearance.js';
     import { startSync, syncSoon, syncNow, onSynced } from './sync.js';
 
-    const { createApp, ref, reactive, computed, onMounted, nextTick } = Vue;
+    const { createApp, ref, reactive, computed, watch, provide, onMounted, nextTick } = Vue;
 
     const App = {
       components: { SetupView, SessionView, AnalyticsView, SettingsView, MusicView, EventsView, LeaderboardView, DrumPicker, SetIndicator },
@@ -2879,6 +2884,11 @@
         const appState = ref(null);
         const loading = ref(true);
 
+        // Settings can be opened straight on one of its pages (the sync invite)
+        const settingsPage = ref('');
+        watch(view, v => { document.documentElement.dataset.view = v; }, { immediate: true });
+        provide('openSync', () => { settingsPage.value = 'sync'; view.value = 'settings'; window.scrollTo(0, 0); });
+
         async function loadData() {
           appState.value = await getAppState();
           program.value = await getActiveProgram();
@@ -2896,9 +2906,18 @@
         onMounted(async () => {
           await initDB();
           await loadData();
+          // Back from the sign-in page: return to where it was asked for
+          const back = takeReturnView();
+          if (back === 'settings') settingsPage.value = 'sync';
+          if (back) view.value = back;
           await nextTick();
           shellReady.value = true;
-          onSynced(loadData);
+          onSynced(async () => {
+            const had = !!program.value;
+            await loadData();
+            // A new phone just received its programme: go and show it
+            if (!had && program.value && view.value === 'settings') view.value = 'session';
+          });
           startSync();
           // Register service worker
           if ('serviceWorker' in navigator) {
@@ -2908,7 +2927,7 @@
 
         // Reload from DB on every navigation: views mutate appState (e.g. starting a
         // session) without telling App, so props would otherwise be stale on remount.
-        async function navigate(v) { closeMenu(); await loadData(); view.value = v; syncSoon(); }
+        async function navigate(v) { closeMenu(); await loadData(); settingsPage.value = ''; view.value = v; syncSoon(); }
 
         async function onRefresh() { await loadData(); syncSoon(); }
         async function onSessionDone() {
@@ -2923,7 +2942,7 @@
 
         const viewLabel = computed(() => ({ session: 'Session', setup: 'Programme', analytics: 'Progress', leaderboard: 'Leaderboard', events: 'Events', music: 'Music', settings: 'Settings' }[view.value]));
 
-        return { shellReady, view, menuOpen, drawerW, drawerX, drawerAnim, shellStyle, scrimStyle, onShellSettled, openMenu, closeMenu, toggleMenu, program, templates, appState, loading, navigate, onRefresh, onSessionDone, onSetupSaved, onGoSetup, viewLabel };
+        return { settingsPage, shellReady, view, menuOpen, drawerW, drawerX, drawerAnim, shellStyle, scrimStyle, onShellSettled, openMenu, closeMenu, toggleMenu, program, templates, appState, loading, navigate, onRefresh, onSessionDone, onSetupSaved, onGoSetup, viewLabel };
       },
       template: `
   <div>
@@ -3011,7 +3030,7 @@
           <LeaderboardView v-else-if="view==='leaderboard'" key="leaderboard" @go-settings="navigate('settings')" />
           <EventsView v-else-if="view==='events'" key="events" @go-settings="navigate('settings')" />
           <MusicView v-else-if="view==='music'" key="music" @go-settings="navigate('settings')" />
-          <SettingsView v-else-if="view==='settings'" key="settings" :active-template-id="appState?.activeSessionLog?.templateId ?? null" />
+          <SettingsView v-else-if="view==='settings'" key="settings" :start-page="settingsPage" :active-template-id="appState?.activeSessionLog?.templateId ?? null" />
         </transition>
       </div>
       </div>

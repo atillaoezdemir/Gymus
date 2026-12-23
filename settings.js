@@ -29,10 +29,10 @@ const TITLES = { rest: 'Rest reminder', sync: 'Sync', backup: 'Backup & restore'
 const restLabel = secs => `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
 
 export const SettingsView = {
-  props: { activeTemplateId: { type: Number, default: null } },
+  props: { activeTemplateId: { type: Number, default: null }, startPage: { type: String, default: '' } },
   components: { ImportExportView, SyncView },
-  setup() {
-    const page = ref('');          // '' = the list, else a row id
+  setup(props) {
+    const page = ref(props.startPage);   // '' = the list, else a row id
     const open = id => { page.value = id; window.scrollTo(0, 0); };
     const back = () => { page.value = ''; };
 
