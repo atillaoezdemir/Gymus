@@ -1,6 +1,6 @@
 // sync-view.js — Settings → Sync: the consent and the status.
 
-import { social, refreshMe, signIn } from './social.js';
+import { social, refreshMe, signIn, openPasskeySetup } from './social.js';
 import { sync, turnOnSync, turnOffSync, syncNow, programmeConflict, deleteServerData } from './sync.js';
 
 const { ref, computed, watch } = Vue;
@@ -128,6 +128,27 @@ export const DeleteDataView = {
         <button class="btn btn-danger" :disabled="busy" @click="remove">{{ busy ? 'Deleting…' : 'Delete server data' }}</button>
       </template>
       <p v-if="error" class="pref-foot text-danger">{{ error }}</p>
+    </div>
+  `,
+};
+
+// Settings → Profile → Passkey: the way to the sign-in page, and what to tap there
+export const PasskeyView = {
+  setup() {
+    return { openPasskeySetup };
+  },
+  template: `
+    <div>
+      <p class="pref-foot mb-4">Sign in with Face ID or a fingerprint instead of waiting for an e-mailed code.</p>
+      <div class="card sync-terms">
+        <p>The sign-in page opens. There:</p>
+        <ol class="passkey-steps">
+          <li>Tap <strong>Sign in with a passkey</strong>.</li>
+          <li>Tap <strong>Don't have a passkey? Set one up</strong>.</li>
+          <li>Confirm with an e-mailed code, one last time.</li>
+        </ol>
+      </div>
+      <button class="btn btn-primary" @click="openPasskeySetup">Set up a passkey</button>
     </div>
   `,
 };

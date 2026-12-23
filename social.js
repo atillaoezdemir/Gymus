@@ -288,9 +288,20 @@ export function takeReturn() {
 export const refreshMe = () => checkServer();
 
 // Goes through the Access sign-in page and comes back to the app
+function rememberScreen(forSync = false) {
+  store.set(RETURN_KEY, JSON.stringify({ view: document.documentElement.dataset.view || '', page: document.documentElement.dataset.page || '', forSync, at: Date.now() }));
+}
 export function signIn({ forSync = false } = {}) {
-  store.set(RETURN_KEY, JSON.stringify({ view: document.documentElement.dataset.view || '', forSync, at: Date.now() }));
+  rememberScreen(forSync);
   location.href = '/api/login?to=' + encodeURIComponent(location.pathname + location.search);
+}
+
+// Signed in already: signs out first, so the sign-in page (where a passkey is
+// set up) is shown
+export function openPasskeySetup() {
+  if (social.status === 'signed-out') return signIn();
+  rememberScreen();
+  location.href = '/api/passkey';
 }
 
 // ── Profile ──────────────────────────────────────────────────────────────────

@@ -11,7 +11,7 @@
 import { ACCENTS, readAppearance, setAppearance } from './appearance.js';
 import { social, ready, saveDisplayName, LIMITS } from './social.js';
 import { ImportExportView } from './setup.js';
-import { SyncView, DeleteDataView } from './sync-view.js';
+import { SyncView, DeleteDataView, PasskeyView } from './sync-view.js';
 import { sync } from './sync.js';
 import { REST_CHOICES, readRestReminder, saveRestReminder, primeSound, playRestSound } from './sound.js';
 
@@ -24,15 +24,18 @@ const THEMES = [
 ];
 
 // Settings that open a page of their own
-const TITLES = { rest: 'Rest reminder', sync: 'Sync', backup: 'Backup & restore', wipe: 'Delete server data' };
+const TITLES = { rest: 'Rest reminder', sync: 'Sync', backup: 'Backup & restore', wipe: 'Delete server data', passkey: 'Passkey' };
 
 const restLabel = secs => `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
 
 export const SettingsView = {
   props: { activeTemplateId: { type: Number, default: null }, startPage: { type: String, default: '' } },
-  components: { ImportExportView, SyncView, DeleteDataView },
+  components: { ImportExportView, SyncView, DeleteDataView, PasskeyView },
   setup(props) {
     const page = ref(props.startPage);   // '' = the list, else a row id
+    // Remembered across the sign-in page (social.js)
+    watch(page, p => { document.documentElement.dataset.page = p; }, { immediate: true });
+    onUnmounted(() => { delete document.documentElement.dataset.page; });
     const open = id => { page.value = id; window.scrollTo(0, 0); };
     const back = () => { page.value = ''; };
 
@@ -143,6 +146,10 @@ export const SettingsView = {
                 placeholder="Not set" v-model="name" @input="onNameInput" @blur="onNameBlur"
                 @keyup.enter="$event.target.blur()">
             </label>
+            <button v-if="social.status && social.status !== 'local'" class="pref-row" @click="open('passkey')">
+              <span class="pref-name">Passkey</span>
+              <svg class="pref-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+            </button>
           </div>
           <p :class="['pref-foot', nameFailed && 'text-danger']">{{ nameNote }}</p>
         </section>
@@ -196,6 +203,8 @@ export const SettingsView = {
         <SyncView v-else-if="page === 'sync'" />
 
         <DeleteDataView v-else-if="page === 'wipe'" />
+
+        <PasskeyView v-else-if="page === 'passkey'" />
 
         <ImportExportView v-else-if="page === 'backup'" :active-template-id="activeTemplateId" />
 

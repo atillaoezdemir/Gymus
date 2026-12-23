@@ -1841,6 +1841,8 @@
 
     .sync-terms { padding: 16px; margin-bottom: 12px; font-size: 14px; line-height: 1.5; }
     .sync-terms p + p { margin-top: 8px; }
+    .passkey-steps { padding-left: 20px; margin-top: 8px; }
+    .passkey-steps li + li { margin-top: 4px; }
 
     .confirm-card {
       padding: 16px;
@@ -2913,7 +2915,7 @@
           await loadData();
           // Back from the sign-in page: return to where it was asked for
           const back = takeReturn();
-          if (back?.view === 'settings') settingsPage.value = 'sync';
+          if (back?.view === 'settings') settingsPage.value = back.page || 'sync';
           if (back?.view) view.value = back.view;
           await nextTick();
           shellReady.value = true;

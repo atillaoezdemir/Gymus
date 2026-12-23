@@ -42,6 +42,13 @@ stays what the app reads.
 - D1 on the free plan can restore only the last 7 days, so the in-app JSON
   backup stays worthwhile.
 
+## Passkeys
+
+Turned on in the dashboard (Zero Trust → Integrations → Identity providers →
+Passkeys, and allowed on the "gymus" application; keep One-time PIN). People
+enrol on the Access sign-in page; Settings → Passkey signs them out and back to
+it through `/api/passkey`.
+
 ## Local development
 
 ```bash

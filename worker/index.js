@@ -119,6 +119,16 @@ async function handleApi(request, env, url) {
 
   const email = await currentEmail(request, env);
   if (!email) return fail(401, 'Sign in first.');
+
+  // Passkeys are set up on the Access sign-in page, which a signed-in user never
+  // sees: sign out, and come straight back to /api/login to be shown it
+  if (path === '/api/passkey' && method === 'GET') {
+    const login = `${url.origin}/api/login`;
+    const logout = env.ACCESS_TEAM_DOMAIN && !env.DEV_USER_EMAIL
+      ? `${env.ACCESS_TEAM_DOMAIN.replace(/\/+$/, '')}/cdn-cgi/access/logout?returnTo=${encodeURIComponent(login)}`
+      : login;
+    return Response.redirect(logout, 302);
+  }
   const me = await userFor(env, email);
   const admin = isAdmin(env, email);
 
