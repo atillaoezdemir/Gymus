@@ -1,11 +1,11 @@
 #!/bin/bash
-# Pushing the cloudflare branch also puts it live (docs/server.md).
+# Pushing main also puts it live (docs/server.md).
 # Exactly the pushed commit is deployed, never uncommitted files. If the deploy
 # fails the push is stopped, so GitHub and the live app don't drift apart.
 # Push without deploying: git push --no-verify
 set -euo pipefail
 
-BRANCH=refs/heads/cloudflare
+BRANCH=refs/heads/main
 WRANGLER=wrangler@4.177.0
 
 while read -r _ sha remote_ref _; do

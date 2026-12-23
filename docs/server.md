@@ -59,7 +59,7 @@ and, when deploying, with `--remote`.
 
 ## Going live
 
-Pushing `cloudflare` deploys it: `.githooks/pre-push` runs `wrangler deploy` on
+Pushing `main` deploys it (and GitHub Pages serves the same branch, without the server): `.githooks/pre-push` runs `wrangler deploy` on
 exactly the pushed commit, and stops the push if that fails. Once per clone:
 
 ```bash
