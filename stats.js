@@ -43,11 +43,6 @@ export function weeklyTrainingStats(logs = [], now = new Date()) {
   return { weekStart, minutes, workouts };
 }
 
-export function ordinal(n) {
-  const s = ['th', 'st', 'nd', 'rd'], v = n % 100;
-  return n + (s[(v - 20) % 10] || s[v] || s[0]);
-}
-
 export function formatMinutes(minutes) {
   const h = Math.floor(minutes / 60), m = minutes % 60;
   if (!h) return `${m}m`;

@@ -7,7 +7,6 @@ import {
 } from './db.js';
 import { SyncInvite } from './sync-invite.js';
 import { DrumPicker, SetIndicator, useStopwatch, ValueWheel, vFooterSpace } from './components.js';
-import { weeklyTrainingStats, ordinal } from './stats.js';
 import { buzz } from './appearance.js';
 import { readRestReminder, primeSound, playRestSound } from './sound.js';
 
@@ -185,18 +184,20 @@ export const PreSessionView = {
   directives: { footerSpace: vFooterSpace },
   setup(props) {
     const lastDate = ref(null);
-    const weekNth = ref(null);       // this session would be the Nth of the week
     onMounted(async () => {
       if (!props.tpl?.id) return;   // guard: null template means DB is in bad state
       const last = await getLastLogForTemplate(props.tpl.id);
       lastDate.value = last ? new Date(last.startedAt) : null;
-      weekNth.value = ordinal(weeklyTrainingStats(await getAllLogs()).workouts + 1);
     });
     const lastDateStr = computed(() => {
       if (!lastDate.value) return 'First time';
-      return lastDate.value.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+      // Calendar days, not 24-hour blocks: last night counts as yesterday
+      const midnight = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+      const days = Math.round((midnight(new Date()) - midnight(lastDate.value)) / 86400000);
+      if (days <= 0) return 'Today';
+      return days === 1 ? 'Yesterday' : days + ' days ago';
     });
-    return { lastDateStr, weekNth };
+    return { lastDateStr };
   },
   template: `
     <div class="main-content" style="display:flex; flex-direction:column; justify-content:center; min-height:60vh;">
@@ -209,7 +210,6 @@ export const PreSessionView = {
         </h2>
         <p class="text-sm text-secondary" style="margin-bottom:24px; line-height:1.6;">
           Last performed: <strong>{{ lastDateStr }}</strong>
-          <template v-if="weekNth"><br><strong>{{ weekNth }}</strong> workout this week</template>
         </p>
         <div style="background:var(--bg-card-alt); border-radius:var(--radius-sm); padding:14px;">
           <p class="text-xs text-muted mb-2" style="font-weight:700; letter-spacing:1px; text-transform:uppercase;">Exercises</p>
