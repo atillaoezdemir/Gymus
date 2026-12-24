@@ -12,13 +12,14 @@ import { onSynced, sync, syncSoon } from './sync.js';
 
 const { ref, computed, onMounted, onUnmounted } = Vue;
 
-// What is measured, and exactly where. `sides`: taken left and right, stored
+// What is measured, and exactly where (`howFemale`: where the body fat formula
+// wants another spot for women). `sides`: taken left and right, stored
 // as <id>L and <id>R.
 const PARTS = [
   { id: 'weight', label: 'Weight', unit: 'kg',
     how: 'Same scale each time, with little or no clothing. Twice a week.' },
   { id: 'neck', label: 'Neck',
-    how: 'Around the thickest part, at the Adam\'s apple, relaxed. Every two months.' },
+    how: 'Just below the Adam\'s apple, relaxed. Every two months.' },
   { id: 'shoulders', label: 'Shoulders',
     how: 'Around the thickest part of the shoulders, across chest and upper back. Every two months.' },
   { id: 'chest', label: 'Chest',
@@ -26,7 +27,8 @@ const PARTS = [
   { id: 'arm', label: 'Arm', sides: true,
     how: 'Around the thickest part of the upper arm, in a classic biceps pose. Every two months.' },
   { id: 'waist', label: 'Waist',
-    how: 'At the navel, relaxed, after breathing out all the air you can. Every two months.' },
+    how: 'At the navel (belly button), tape level, relaxed, after breathing out all the air you can. Every two months.',
+    howFemale: 'At the narrowest part, usually a little above the navel, tape level, relaxed, after breathing out all the air you can. Every two months.' },
   { id: 'hips', label: 'Hips',
     how: 'Around the thickest part of the buttocks, feet together. Every two months.' },
   { id: 'thigh', label: 'Thigh', sides: true,
@@ -159,6 +161,8 @@ export const BodyView = {
       return days <= 0 ? 'today' : days === 1 ? 'yesterday' : days + ' days ago';
     });
 
+    const howFor = p => (profile.value.female && p.howFemale) || p.how;
+
     const rows = computed(() => PARTS.map(part => {
       const series = keys(part).map(k => {
         const points = (entries.value || []).filter(e => e.values[k.id] != null)
@@ -176,7 +180,7 @@ export const BodyView = {
       const days = [...new Set(series.flatMap(x => x.points.map(p => p.date)))].sort().reverse()
         .map(date => ({ date, values: series.map(x => x.points.find(p => p.date === date)?.value ?? '—') }));
       return {
-        ...part, series: lines(series), days,
+        ...part, how: howFor(part), series: lines(series), days,
         chart: series.some(x => x.points.length > 1),
         total: series.some(x => x.total),
       };
@@ -239,7 +243,7 @@ export const BodyView = {
 
     return {
       PARTS, keys, ICON_INFO, shown, fats, fatNeeds, height, female, saveProfile, setSex, sync, entries, form, open, info, sure, error, latest, since, rows, history, filled,
-      before, edit, close, save, remove, showDate, today,
+      before, edit, close, save, remove, showDate, today, howFor,
     };
   },
   template: `
@@ -273,7 +277,7 @@ export const BodyView = {
               </label>
               <span class="body-unit">{{ p.unit }}</span>
             </div>
-            <p v-if="info === p.id" class="body-how">{{ p.how }}</p>
+            <p v-if="info === p.id" class="body-how">{{ howFor(p) }}</p>
           </template>
         </div>
         <p v-if="error" class="pref-foot text-danger mb-4">{{ error }}</p>
