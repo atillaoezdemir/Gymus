@@ -20,6 +20,11 @@ import { useSocial, useNameGate, NameGate, StatusNote } from './social-ui.js';
 
 const { ref, computed, onMounted } = Vue;
 
+// Stands in for a name that stays hidden until you join: a letter picked from
+// the row, so it holds still when the board is drawn again
+const LETTERS = 'ABCDEFGHJKLMNPRSTVYZ';
+const maskLetter = id => LETTERS[[...String(id)].reduce((sum, c) => (sum * 31 + c.charCodeAt(0)) % 9973, 7) * 7 % LETTERS.length];
+
 // What the board can be ordered by. value() is null when there is nothing to show.
 const SORTS = [
   { id: 'minutes', label: 'Time', value: r => r.minutes, show: v => formatMinutes(v) },
@@ -118,7 +123,7 @@ export const LeaderboardView = {
     return {
       pending, withName, nameSaved, nameCancelled, load, social, canUse, signIn, loading, busy, error, rows, mine, weekLabel, 
       join, formatMinutes, initials, avatarStyle,
-      SORTS, LIFTS, sortId, sort, ranked, online, liveText, profile, openProfile, closeProfile, share, opens,
+      SORTS, LIFTS, sortId, sort, ranked, online, liveText, profile, openProfile, closeProfile, share, opens, maskLetter,
     };
   },
   template: `
@@ -180,12 +185,12 @@ export const LeaderboardView = {
         <button v-for="x in SORTS" :key="x.id" :class="{ active: sortId === x.id }" :aria-pressed="sortId === x.id" @click="sortId = x.id">{{ x.label }}</button>
       </div>
 
-      <div v-if="ranked.length && social.status !== 'local'" class="card board">
+      <div v-if="ranked.length && social.status !== 'local'" :class="['card', 'board', !social.joined && 'board--locked']">
         <component :is="opens(row) ? 'button' : 'div'" v-for="(row, i) in ranked" :key="row.userId"
           :class="['board-row', row.userId === social.userId && 'own']" @click="opens(row) && openProfile(row)">
           <span :class="['board-rank', i === 0 && row.score && 'first']">{{ row.score == null ? '' : i + 1 }}</span>
           <span v-if="social.joined" class="avatar" :style="avatarStyle(row.displayName)">{{ initials(row.displayName) }}</span>
-          <span v-else class="avatar board-blank" aria-hidden="true"></span>
+          <span v-else class="avatar" :style="avatarStyle(maskLetter(row.userId))" aria-hidden="true">{{ maskLetter(row.userId) }}</span>
           <span class="board-name">
             <template v-if="social.joined">{{ row.displayName }}<template v-if="row.userId === social.userId"> (you)</template></template>
             <span v-else class="board-hidden" role="img" aria-label="Name hidden until you join"></span>

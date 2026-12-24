@@ -1093,7 +1093,8 @@
       box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.5);
       background: rgba(0, 0, 0, 0.5);
     }
-    .avatar.board-blank { background: var(--bg-card-alt); }
+    /* Not joined yet: the whole list reads as something still locked */
+    .board--locked { opacity: 0.42; filter: saturate(0.55); }
     .board-hidden { display: block; width: 7.5em; height: 10px; margin: 4px 0; border-radius: 5px; background: var(--bg-card-alt); }
     .name-gate-card { width: 100%; max-width: 360px; margin: 0; }
 
