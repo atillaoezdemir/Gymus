@@ -5,6 +5,7 @@
 // on purpose: summed across different lifts it says more about which day it was
 // than about progress.
 
+import { estimate1rm } from './stats.js';
 import { db, getAllLogs, getAppState, getActiveProgram, putSessionLog } from './db.js';
 import { SetEditor } from './components.js';
 import { syncSoon } from './sync.js';
@@ -54,7 +55,7 @@ function sessionMinutes(log) {
 
 const workSets = el => (el.sets || []).filter(s => !s.skipped);
 // Epley estimate; above ~12 reps it stops meaning much
-const e1rm = s => (s.reps > 0 && s.reps <= 12 && s.weight > 0) ? s.weight * (1 + s.reps / 30) : null;
+const e1rm = s => estimate1rm(s.weight, s.reps);
 const bestOf = (sets, f) => { const v = sets.map(f).filter(x => x != null); return v.length ? Math.max(...v) : null; };
 
 // One derived record per logged session
@@ -388,13 +389,17 @@ export const AnalyticsView = {
       }
       for (let d = 1; cells.length < 42; d++) cells.push({ d, other: true });
       const sessionsN = [...trainedOn.values()].reduce((a, v) => a + v.length, 0);
-      const elapsed = n === 0 ? now.getDate() : days;
+      // A week or less says nothing about a weekly rate (one session on the 1st
+      // is not 7 a week), and the days before the very first workout don't count
+      const firstDay = startOfDay(new Date(Math.min(...trained.value.map(s => s.date.getTime())))).getTime();
+      const from = Math.max(1, firstDay > m0.getTime() ? new Date(firstDay).getDate() : 1);
+      const elapsed = (n === 0 ? now.getDate() : days) - from + 1;
       return {
         key: n,
         title: m0.toLocaleDateString('en-GB', { month: 'long', ...(m0.getFullYear() !== THIS_YEAR && { year: 'numeric' }) }),
         cells,
         sessions: sessionsN,
-        perWeek: elapsed ? sessionsN / (elapsed / 7) : null,
+        perWeek: elapsed >= 14 ? sessionsN / (elapsed / 7) : null,
       };
     }
     const month = computed(() => monthData(monthSel.value));

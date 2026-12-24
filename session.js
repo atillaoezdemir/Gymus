@@ -38,8 +38,9 @@ function fmtSecs(s) {
 // Every answer is a whole number from 0 to 10, with both ends named (sleep is
 // counted in hours, 0 to 14, where 14 means 14 or more). Before the
 // session: how the body arrives (sleep, recovery, pain since last time, stress,
-// motivation). After: how the session went. `first` is the starting value the
-// very first time; after that each question starts where it was last answered.
+// motivation). After: how the session went. Every question starts blank, so an
+// untouched one is never recorded; `first` is where the ruler sits meanwhile,
+// and the last answer is only shown beside it.
 const LOW = 'Not at all', HIGH = 'Extremely';
 export const BEFORE_QUESTIONS = [
   { key: 'sleepTime', q: 'How many hours did you sleep last night?', lo: 'None', hi: 'or more', first: 7, max: 14 },
@@ -121,21 +122,20 @@ export const CheckIn = {
     const step = ref(0);
     const reached = ref(0);                 // furthest question seen; going back keeps later ones tappable
     const answers = reactive({});
-    const starts = ref({});
+    const lasts = ref({});
     const val = ref(5);
+    const touched = ref(false);
     const skipRow = ref(0);
     const askSkipAll = ref(false);
     const ready = ref(false);
     const cur = computed(() => props.questions[step.value]);
     const last = computed(() => step.value === props.questions.length - 1);
 
-    const startOf = q => {
-      const v = answers[q.key] ?? starts.value[q.key] ?? q.first;
-      return Math.min(q.max ?? 10, Math.max(0, v));
-    };
+    // Coming back to a question shows the answer given; a new one is blank
+    const show = q => { touched.value = answers[q.key] != null; val.value = answers[q.key] ?? q.first; };
     onMounted(async () => {
-      starts.value = await lastAnswers(props.questions.map(q => q.key));
-      val.value = startOf(cur.value);
+      lasts.value = await lastAnswers(props.questions.map(q => q.key));
+      show(cur.value);
       ready.value = true;
     });
 
@@ -143,9 +143,9 @@ export const CheckIn = {
       if (i >= props.questions.length) { emit('done', { ...answers }); return; }
       step.value = i;
       reached.value = Math.max(reached.value, i);
-      val.value = startOf(cur.value);
+      show(cur.value);
     }
-    function next() { answers[cur.value.key] = val.value; skipRow.value = 0; go(step.value + 1); }
+    function next() { if (!touched.value) return; answers[cur.value.key] = val.value; skipRow.value = 0; go(step.value + 1); }
     function skip() {
       if (++skipRow.value >= 2) { askSkipAll.value = true; return; }
       answers[cur.value.key] = null;
@@ -158,7 +158,7 @@ export const CheckIn = {
     }
     function keepGoing() { askSkipAll.value = false; skipRow.value = 0; }
     function jump(i) { skipRow.value = 0; go(i); }
-    return { step, reached, answers, cur, last, val, ready, askSkipAll, next, skip, skipAll, keepGoing, jump };
+    return { step, reached, answers, cur, last, val, touched, lasts, ready, askSkipAll, next, skip, skipAll, keepGoing, jump };
   },
   template: `
     <div class="entry checkin">
@@ -174,18 +174,19 @@ export const CheckIn = {
           <h2>{{ cur.q }}</h2>
         </div>
         <div class="checkin-scale">
-          <ValueWheel :key="cur.key" v-model="val" :label="''" :step="1" :grain="1" :min="0" :max="cur.max ?? 10" :major="5" :px="120" :coast="3" :typeable="false" peek />
+          <ValueWheel :key="cur.key" v-model="val" :label="''" :step="1" :grain="1" :min="0" :max="cur.max ?? 10" :major="5" :px="120" :coast="3" :typeable="false" peek :unset="!touched" @touch="touched = true" />
           <div class="checkin-ends" aria-hidden="true">
             <span><b>0</b>{{ cur.lo }}</span>
             <span><b>{{ cur.max ?? 10 }}</b>{{ cur.hi }}</span>
           </div>
+          <p v-if="lasts[cur.key] != null" class="checkin-last">Last time: {{ lasts[cur.key] }}</p>
         </div>
       </div>
       <div class="footer-bar-spacer" v-footer-space></div>
       <div class="footer-bar">
         <div class="flex gap-2">
           <button class="btn btn-outline" style="flex:1;" @click="skip">Skip</button>
-          <button class="btn btn-accent" style="flex:2;" @click="next">{{ last ? finishLabel : 'Next' }}</button>
+          <button class="btn btn-accent" style="flex:2;" :disabled="!touched" @click="next">{{ last ? finishLabel : 'Next' }}</button>
         </div>
       </div>
       <div v-if="askSkipAll" class="overlay-backdrop" @click.self="keepGoing">

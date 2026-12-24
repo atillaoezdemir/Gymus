@@ -4,7 +4,7 @@
 
 import { db, getAllLogs } from './db.js';
 import { social, api, ready } from './social.js';
-import { weekStartDate } from './stats.js';
+import { weekStartDate, estimate1rm } from './stats.js';
 import { LIFTS } from './social-rules.js';
 
 const SENT_KEY = 'gymus-shared-profile';
@@ -13,9 +13,6 @@ const read = key => { try { return localStorage.getItem(key); } catch { return n
 const write = (key, value) => { try { localStorage.setItem(key, value); } catch {} };
 
 const plainName = name => String(name || '').toLowerCase().replace(/\s+/g, ' ').trim();
-
-// Epley, from real sets of 1–12 reps with weight on the bar
-const estimate = (weight, reps) => reps === 1 ? weight : weight * (1 + reps / 30);
 
 export function liftMaxes(logs, now = new Date()) {
   const since = now.getTime() - 84 * 86_400_000;   // the last twelve weeks
@@ -26,8 +23,8 @@ export function liftMaxes(logs, now = new Date()) {
       const lift = LIFTS.find(l => l.names.includes(plainName(ex.exerciseName)));
       if (!lift) continue;
       for (const s of ex.sets || []) {
-        if (s.skipped || !(s.weight > 0) || !(s.reps >= 1 && s.reps <= 12)) continue;
-        best[lift.id] = Math.max(best[lift.id] || 0, Math.round(estimate(s.weight, s.reps) * 2) / 2);
+        const max = s.skipped ? null : estimate1rm(s.weight, s.reps);
+        if (max) best[lift.id] = Math.max(best[lift.id] || 0, Math.round(max * 2) / 2);
       }
     }
   }

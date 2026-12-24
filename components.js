@@ -210,8 +210,9 @@ export const ValueWheel = {
     tune: { type: String, default: '' },     // TEMP: shows sensitivity buttons, saved under this key
     typeable: { type: Boolean, default: true },   // tapping the number opens the keyboard
     peek: { type: Boolean, default: false },      // neighbouring numbers stay faintly visible at rest
+    unset: { type: Boolean, default: false },     // no answer yet: a dash until the wheel is touched
   },
-  emits: ['update:modelValue'],
+  emits: ['update:modelValue', 'touch'],
   setup(props, { emit }) {
     const input = ref(null);
     const text = ref(null);                  // raw text while typing, else null
@@ -304,6 +305,7 @@ export const ValueWheel = {
       const dx = drag.x - e.clientX;
       if (Math.abs(dx) > 6) drag.moved = true;
       if (!drag.moved) return;
+      if (props.unset) emit('touch');
       drag.trail.push([e.timeStamp, e.clientX]);
       if (drag.trail.length > 6) drag.trail.shift();
       let p = drag.pos + dx / pxv.value;
@@ -317,6 +319,8 @@ export const ValueWheel = {
       const d = drag;
       drag = null;
       if (!d.moved) {
+        // The first tap only shows the middle of the scale
+        if (props.unset) { emit('touch'); return; }
         const r = e.currentTarget.getBoundingClientRect();
         const off = e.clientX - (r.left + r.width / 2);
         if (Math.abs(pos.value - Math.round(pos.value)) > 0.01) { glide(clampSlot(Math.round(pos.value))); return; }
@@ -359,7 +363,8 @@ export const ValueWheel = {
       <span class="label">{{ label }}</span>
       <div class="vw-strip" :class="{ typing: text !== null }" @pointerdown="press" @pointermove="move" @pointerup="up" @pointercancel="cancel" @click="tap">
         <div class="vw-value" :class="{ peek }">
-          <span v-for="it in nums" :key="it.n" class="vw-num" :style="it.style" aria-hidden="true">{{ it.v }}</span>
+          <span v-if="unset" class="vw-num vw-num--unset" style="transform: translate(-50%, -50%);" aria-hidden="true">–</span>
+          <template v-else><span v-for="it in nums" :key="it.n" class="vw-num" :style="it.style" aria-hidden="true">{{ it.v }}</span></template>
           <input v-if="typeable" ref="input" class="vw-input" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" :aria-label="label"
             :value="shown" @focus="onFocus" @input="onInput" @blur="onBlur" @keydown.enter="$event.target.blur()" />
         </div>
