@@ -75,9 +75,10 @@ const pointsOf = (entries, key) => entries.filter(e => e.values[key] != null)
 export const BodyMap = {
   components: { ValueWheel },
   directives: { seg: vSeg },
-  props: { entries: Array, female: Boolean },
-  emits: ['measure', 'all'],
-  setup(props) {
+  // fat: the latest estimate in per cent; height: 0 until it has been typed
+  props: { entries: Array, female: Boolean, fat: Number, height: Number },
+  emits: ['measure', 'all', 'height'],
+  setup(props, { emit }) {
     const mode = ref(localStorage.getItem('gymus-body-mode') === 'change' ? 'change' : 'balance');
     watch(mode, m => localStorage.setItem('gymus-body-mode', m));
 
@@ -157,14 +158,21 @@ export const BodyMap = {
     // The figures worth a glance that are not a part of the picture
     const stats = computed(() => {
       const weight = pointsOf(props.entries, 'weight').pop()?.value;
-      const s = values.value.shoulders?.last, w = values.value.waist?.last;
       return [
         { id: 'weight', label: 'Weight', value: weight ?? '—', unit: weight ? 'kg' : '' },
-        { id: 'taper', label: 'Shoulder ÷ waist', value: s && w ? (s / w).toFixed(2) : '—', unit: '' },
+        { id: 'fat', label: 'Body fat', value: props.fat ?? '—', unit: props.fat != null ? '%' : '',
+          hint: props.fat != null ? '' : !props.height ? 'Add height' : props.female ? 'Measure neck, waist, hips' : 'Measure neck, waist' },
       ];
     });
 
-    return { SHAPES, EXTRA, mode, parts, shapes, verdict, stats };
+    // The estimate needs its parts on the same day, so they are asked together
+    const tapStat = id => {
+      if (id === 'weight') emit('measure', 'weight');
+      else if (!props.height) emit('height');
+      else emit('measure', props.female ? ['neck', 'waist', 'hips'] : ['neck', 'waist']);
+    };
+
+    return { SHAPES, EXTRA, mode, parts, shapes, verdict, stats, tapStat };
   },
   template: `
     <div>
@@ -200,9 +208,10 @@ export const BodyMap = {
       </div>
 
       <div class="map-stats">
-        <button v-for="s in stats" :key="s.id" type="button" class="map-stat" @click="$emit('measure', s.id === 'taper' ? 'shoulders' : s.id)">
+        <button v-for="s in stats" :key="s.id" type="button" class="map-stat" @click="tapStat(s.id)">
           <span class="label">{{ s.label }}</span>
           <b>{{ s.value }}<small v-if="s.unit"> {{ s.unit }}</small></b>
+          <small v-if="s.hint">{{ s.hint }}</small>
         </button>
       </div>
       <button class="btn btn-primary mb-4" @click="$emit('all')">Measure step by step</button>

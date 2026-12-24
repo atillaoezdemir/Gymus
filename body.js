@@ -186,6 +186,8 @@ export const BodyView = {
         total: series.some(x => x.total),
       };
     }).filter(Boolean));
+    const heightInput = ref(null);
+    const askHeight = () => { heightInput.value.scrollIntoView({ block: 'center' }); heightInput.value.focus({ preventScroll: true }); };
     const shown = computed(() => fatRow.value ? [fatRow.value, ...rows.value] : rows.value);
 
     const history = computed(() => [...(entries.value || [])].reverse());
@@ -234,7 +236,7 @@ export const BodyView = {
       close();
     }
 
-    const measure = id => { queue.value = PARTS.filter(x => x.id === id); window.scrollTo(0, 0); };
+    const measure = ids => { queue.value = PARTS.filter(x => [].concat(ids).includes(x.id)); window.scrollTo(0, 0); };
     // Weight first, then down the body
     const measureAll = () => { queue.value = PARTS; window.scrollTo(0, 0); };
     const stopMeasuring = () => { queue.value = null; window.scrollTo(0, 0); };
@@ -260,7 +262,7 @@ export const BodyView = {
     }
 
     return {
-      PARTS, keys, ICON_INFO, shown, fats, fatNeeds, height, female, saveProfile, setSex, sync, entries, form, open, info, sure, error, latest, since, rows, history, filled,
+      PARTS, keys, ICON_INFO, heightInput, askHeight, fatRow, shown, fats, fatNeeds, height, female, saveProfile, setSex, sync, entries, form, open, info, sure, error, latest, since, rows, history, filled,
       before, edit, close, save, remove, showDate, today,
       profile, queue, measure, measureAll, stopMeasuring, saveSome,
     };
@@ -308,7 +310,8 @@ export const BodyView = {
       <template v-else-if="entries">
         <p class="section-title">Body</p>
         <p class="pref-foot mb-4">{{ latest ? 'Last measured ' + since + '.' : 'Measure every couple of months to see how each part changes.' }}</p>
-        <BodyMap :entries="entries" :female="profile.female" @measure="measure" @all="measureAll" />
+        <BodyMap :entries="entries" :female="profile.female" :height="profile.height"
+          :fat="fatRow?.days[0].values[0]" @height="askHeight" @measure="measure" @all="measureAll" />
         <button class="btn btn-ghost mb-4" @click="edit()">Type several at once</button>
 
         <div class="pref-list mb-4">
@@ -316,7 +319,7 @@ export const BodyView = {
             <span class="pref-name">Height</span>
             <span class="body-box">
               <input type="text" inputmode="decimal" autocomplete="off" maxlength="5" placeholder="—"
-                v-model="height" @change="saveProfile" @keyup.enter="$event.target.blur()">
+                v-model="height" ref="heightInput" @change="saveProfile" @keyup.enter="$event.target.blur()">
             </span>
             <span class="body-unit">cm</span>
           </label>
