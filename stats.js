@@ -1,5 +1,10 @@
 // stats.js — small weekly aggregates over session logs (pure, no DB access).
 
+// Estimated one-rep max (Epley), from sets of 1–12 reps with weight on the bar.
+// A single is the max itself: the formula would add 3% to it.
+export const estimate1rm = (weight, reps) =>
+  !(weight > 0 && reps >= 1 && reps <= 12) ? null : reps === 1 ? weight : weight * (1 + reps / 30);
+
 // Monday of the week containing `date`, as a local YYYY-MM-DD string.
 export function weekStartDate(date = new Date()) {
   const d = new Date(date);

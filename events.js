@@ -5,13 +5,14 @@ import { initials, avatarStyle } from './appearance.js';
 import {
   LIMITS, peekEvents, listEvents, createEvent, deleteEvent, setRsvp, validateEvent,
 } from './social.js';
-import { useSocial, STATUS_NOTE, shortDate } from './social-ui.js';
+import { useSocial, useNameGate, NameGate, StatusNote, shortDate } from './social-ui.js';
 
 const { ref, computed, onMounted } = Vue;
 
 export const EventsView = {
-  emits: ['go-settings'],
+  components: { NameGate, StatusNote },
   setup() {
+    const { pending, withName, nameSaved, nameCancelled } = useNameGate();
     const { social, canUse, signIn, onError, canDelete } = useSocial();
     // The last list this phone saw, shown at once; the fresh one replaces it
     const cached = peekEvents();
@@ -80,7 +81,7 @@ export const EventsView = {
     onMounted(load);
 
     return {
-      social, canUse, signIn, canDelete, loading, busy, error, events, confirmingId, showForm,
+      pending, withName, nameSaved, nameCancelled, load, social, canUse, signIn, canDelete, loading, busy, error, events, confirmingId, showForm,
       title, place, date, time, canCreate, LIMITS,
       votes, myVote, create, vote, remove, shortDate, initials, avatarStyle,
     };
@@ -89,10 +90,10 @@ export const EventsView = {
     <div class="main-content">
       <p class="section-title">Events</p>
       <p class="text-sm text-secondary mb-4" style="line-height:1.45;">Plan a session together and see who's in.</p>
-      ${STATUS_NOTE}
+      <StatusNote what="see and plan sessions" @retry="load" />
 
-      <template v-if="social.displayName && canUse(social.status)">
-        <button v-if="!showForm" class="btn btn-outline mb-4" @click="showForm = true">New event</button>
+      <template v-if="social.status === 'server'">
+        <button v-if="!showForm" class="btn btn-outline mb-4" @click="withName(() => showForm = true)">New event</button>
         <div v-else class="card mb-4">
           <p class="card-title">New event</p>
           <input class="input mb-2" :maxlength="LIMITS.title" placeholder="What (e.g. Leg day together)" v-model="title" :disabled="busy">
@@ -110,9 +111,9 @@ export const EventsView = {
 
       <p v-if="error" class="text-sm text-danger mb-4">{{ error }}</p>
       <p v-if="loading" class="text-sm text-secondary">Loading…</p>
-      <p v-else-if="!events.length && social.status !== 'signed-out'" class="text-sm text-secondary">No upcoming events.</p>
+      <p v-else-if="!events.length && social.status === 'server'" class="text-sm text-secondary">No upcoming events.</p>
 
-      <article v-for="ev in events" :key="ev.id" class="card social-card">
+      <article v-for="ev in (social.status === 'local' ? [] : events)" :key="ev.id" class="card social-card">
         <div class="social-head">
           <span class="avatar" :style="avatarStyle(ev.displayName)">{{ initials(ev.displayName) }}</span>
           <div style="flex:1; min-width:0;">
@@ -120,11 +121,11 @@ export const EventsView = {
             <p class="text-sm text-secondary">{{ shortDate(ev.startsAt, true) }}<template v-if="ev.place"> · {{ ev.place }}</template></p>
           </div>
         </div>
-        <div v-if="social.displayName && canUse(social.status)" class="seg seg--sm mt-3" v-seg style="margin-bottom:0;">
-          <button :class="['seg-btn', myVote(ev.id) === 'going' && 'active']" :disabled="busy" @click="vote(ev.id, 'going')">
+        <div v-if="social.status === 'server'" class="seg seg--sm mt-3" v-seg style="margin-bottom:0;">
+          <button :class="['seg-btn', myVote(ev.id) === 'going' && 'active']" :disabled="busy" @click="withName(() => vote(ev.id, 'going'))">
             Going · {{ votes(ev.id, 'going').length }}
           </button>
-          <button :class="['seg-btn', myVote(ev.id) === 'not_going' && 'active']" :disabled="busy" @click="vote(ev.id, 'not_going')">
+          <button :class="['seg-btn', myVote(ev.id) === 'not_going' && 'active']" :disabled="busy" @click="withName(() => vote(ev.id, 'not_going'))">
             Can't make it · {{ votes(ev.id, 'not_going').length }}
           </button>
         </div>
@@ -134,11 +135,12 @@ export const EventsView = {
         <div class="social-foot">
           <span class="text-xs text-muted">by {{ ev.displayName }}</span>
           <span class="social-actions">
-            <button v-if="canDelete(ev.creatorId) && canUse(social.status)" class="text-link text-link--quiet text-sm" :class="{ 'text-danger': confirmingId === ev.id }"
+            <button v-if="canDelete(ev.creatorId) && social.status === 'server'" class="text-link text-link--quiet text-sm" :class="{ 'text-danger': confirmingId === ev.id }"
               :disabled="busy" @click="remove(ev.id)">{{ confirmingId === ev.id ? 'Delete?' : 'Delete' }}</button>
           </span>
         </div>
       </article>
+      <NameGate v-if="pending" @saved="nameSaved" @cancel="nameCancelled" />
     </div>
   `,
 };

@@ -12,13 +12,18 @@ import { getAllLogs } from './db.js';
 import { initials, avatarStyle } from './appearance.js';
 import { weeklyTrainingStats, weekStartDate, formatMinutes } from './stats.js';
 import {
-  api, peekLeaderboard, getLeaderboard, joinLeaderboard, publishLeaderboardRow, leaveLeaderboard,
+  api, peekLeaderboard, getLeaderboard, joinLeaderboard, publishLeaderboardRow,
 } from './social.js';
-import { publishProfile, stopSharing } from './share.js';
+import { publishProfile } from './share.js';
 import { LIFTS } from './social-rules.js';
-import { useSocial, STATUS_NOTE } from './social-ui.js';
+import { useSocial, useNameGate, NameGate, StatusNote } from './social-ui.js';
 
 const { ref, computed, onMounted } = Vue;
+
+// Stands in for a name that stays hidden until you join: a letter picked from
+// the row, so it holds still when the board is drawn again
+const LETTERS = 'ABCDEFGHJKLMNPRSTVYZ';
+const maskLetter = id => LETTERS[[...String(id)].reduce((sum, c) => (sum * 31 + c.charCodeAt(0)) % 9973, 7) * 7 % LETTERS.length];
 
 // What the board can be ordered by. value() is null when there is nothing to show.
 const SORTS = [
@@ -29,8 +34,9 @@ const SORTS = [
 ];
 
 export const LeaderboardView = {
-  emits: ['go-settings'],
+  components: { NameGate, StatusNote },
   setup() {
+    const { pending, withName, nameSaved, nameCancelled } = useNameGate();
     const { social, canUse, signIn, onError } = useSocial();
     const mine = ref({ weekStart: weekStartDate(), minutes: 0, workouts: 0 });
     // The last board this phone saw for this week, shown at once
@@ -39,7 +45,6 @@ export const LeaderboardView = {
     const loading = ref(!cached);
     const busy = ref(false);
     const error = ref('');
-    const confirmingLeave = ref(false);
 
     const sortId = ref('minutes');
     const sort = computed(() => SORTS.find(x => x.id === sortId.value));
@@ -62,11 +67,11 @@ export const LeaderboardView = {
     }
     const closeProfile = () => { profile.value = null; window.scrollTo(0, 0); };
 
-    async function setShare(on) {
+    async function share() {
       busy.value = true;
       error.value = '';
       try {
-        if (on) await publishProfile({ force: true }); else await stopSharing();
+        await publishProfile({ force: true });
         await load();
       } catch (err) {
         error.value = onError(err);
@@ -74,6 +79,9 @@ export const LeaderboardView = {
         busy.value = false;
       }
     }
+
+    // A profile opens for those who show theirs; your own always does
+    const opens = row => social.joined && !!row.shared && (social.sharing || row.userId === social.userId);
 
     const weekLabel = computed(() => {
       const start = new Date(mine.value.weekStart + 'T00:00:00');
@@ -110,27 +118,12 @@ export const LeaderboardView = {
       }
     }
 
-    async function leave() {
-      if (!confirmingLeave.value) { confirmingLeave.value = true; return; }
-      busy.value = true;
-      error.value = '';
-      try {
-        await leaveLeaderboard();
-        confirmingLeave.value = false;
-        await load();
-      } catch (err) {
-        error.value = onError(err);
-      } finally {
-        busy.value = false;
-      }
-    }
-
     onMounted(load);
 
     return {
-      social, canUse, signIn, loading, busy, error, rows, mine, weekLabel, confirmingLeave,
-      join, leave, formatMinutes, initials, avatarStyle,
-      SORTS, LIFTS, sortId, sort, ranked, online, liveText, profile, openProfile, closeProfile, setShare,
+      pending, withName, nameSaved, nameCancelled, load, social, canUse, signIn, loading, busy, error, rows, mine, weekLabel, 
+      join, formatMinutes, initials, avatarStyle,
+      SORTS, LIFTS, sortId, sort, ranked, online, liveText, profile, openProfile, closeProfile, share, opens, maskLetter,
     };
   },
   template: `
@@ -168,56 +161,48 @@ export const LeaderboardView = {
       <template v-else>
       <p class="section-title">Leaderboard</p>
       <p class="text-sm text-secondary mb-4" style="line-height:1.45;">{{ LIFTS.some(l => l.id === sortId) ? 'Estimated one-rep max from the last 12 weeks.' : 'This week, ' + weekLabel + '.' }}</p>
-      ${STATUS_NOTE}
+      <StatusNote what="see the leaderboard" @retry="load" />
 
-      <div v-if="social.displayName && canUse(social.status) && !social.joined && !loading" class="card mb-4">
+      <div v-if="social.status === 'server' && !social.joined && !loading" class="card mb-4">
         <p class="card-title">Join the leaderboard</p>
-        <p class="text-sm text-secondary mb-4" style="line-height:1.5;">
-          Others will see <b>your name, your training time this week and how many workouts</b> you did.
-          Nothing else is shared unless you also turn on your profile. You can leave at any time.
-        </p>
-        <p class="text-sm mb-4">You so far: <b>{{ formatMinutes(mine.minutes) }}</b> in {{ mine.workouts }} workout{{ mine.workouts === 1 ? '' : 's' }}.</p>
-        <button class="btn btn-accent" :disabled="busy" @click="join">Join</button>
+        <p class="text-sm text-secondary mb-4" style="line-height:1.5;">Others see your name, training time and workouts this week.</p>
+        <button class="btn btn-accent" :disabled="busy" @click="withName(join)">Join</button>
       </div>
 
-      <div v-if="social.joined && online && !social.sharing && !loading" class="card mb-4">
+      <div v-if="social.joined && social.status === 'server' && !social.sharing && !loading" class="card mb-4">
         <p class="card-title">Share your profile</p>
         <p class="text-sm text-secondary mb-4" style="line-height:1.5;">
-          Members can also see <b>your programme, sets per week, estimated maxes and, while you train, how many exercises are left</b>.
-          Never your set-by-set log, check-ins, notes or body measurements.
+          Members also see your programme, sets, estimated maxes and live progress. Never your log, check-ins, notes or body data. Share yours to open other members' profiles.
         </p>
-        <button class="btn btn-accent" :disabled="busy" @click="setShare(true)">Share my profile</button>
+        <button class="btn btn-accent" :disabled="busy" @click="share">Share my profile</button>
       </div>
 
       <p v-if="error" class="text-sm text-danger mb-4">{{ error }}</p>
       <p v-if="loading" class="text-sm text-secondary">Loading…</p>
-      <p v-else-if="!rows.length && social.status !== 'signed-out'" class="text-sm text-secondary">Nobody on the board this week yet.</p>
+      <p v-else-if="!rows.length && social.joined && social.status !== 'local'" class="text-sm text-secondary">Nobody on the board this week yet.</p>
 
       <div v-if="online && rows.length" class="board-sorts" role="group" aria-label="Order by">
         <button v-for="x in SORTS" :key="x.id" :class="{ active: sortId === x.id }" :aria-pressed="sortId === x.id" @click="sortId = x.id">{{ x.label }}</button>
       </div>
 
-      <div v-if="ranked.length" class="card board">
-        <component :is="row.shared ? 'button' : 'div'" v-for="(row, i) in ranked" :key="row.userId"
-          :class="['board-row', row.userId === social.userId && 'own']" @click="row.shared && openProfile(row)">
+      <div v-if="ranked.length && social.status !== 'local'" :class="['card', 'board', !social.joined && 'board--locked']">
+        <component :is="opens(row) ? 'button' : 'div'" v-for="(row, i) in ranked" :key="row.userId"
+          :class="['board-row', row.userId === social.userId && 'own']" @click="opens(row) && openProfile(row)">
           <span :class="['board-rank', i === 0 && row.score && 'first']">{{ row.score == null ? '' : i + 1 }}</span>
-          <span class="avatar" :style="avatarStyle(row.displayName)">{{ initials(row.displayName) }}</span>
+          <span v-if="social.joined" class="avatar" :style="avatarStyle(row.displayName)">{{ initials(row.displayName) }}</span>
+          <span v-else class="avatar" :style="avatarStyle(maskLetter(row.userId))" aria-hidden="true">{{ maskLetter(row.userId) }}</span>
           <span class="board-name">
-            {{ row.displayName }}<template v-if="row.userId === social.userId"> (you)</template>
+            <template v-if="social.joined">{{ row.displayName }}<template v-if="row.userId === social.userId"> (you)</template></template>
+            <span v-else class="board-hidden" role="img" aria-label="Name hidden until you join"></span>
             <small>{{ row.workouts }} workout{{ row.workouts === 1 ? '' : 's' }}</small>
-            <span v-if="row.live" class="board-live">{{ liveText(row.live) }}</span>
+            <span v-if="social.joined && row.live" class="board-live">{{ liveText(row.live) }}</span>
           </span>
           <span class="board-time">{{ row.score == null ? '—' : sort.show(row.score) }}</span>
         </component>
       </div>
 
-      <div v-if="social.joined && canUse(social.status)" class="mt-6" style="text-align:center;">
-        <button v-if="social.sharing && online" class="text-link text-link--quiet text-sm mb-3" :disabled="busy" @click="setShare(false)">Stop sharing my profile</button>
-        <button class="text-link text-link--quiet text-sm" :class="{ 'text-danger': confirmingLeave }" :disabled="busy" @click="leave">
-          {{ confirmingLeave ? 'Tap again to leave and remove your entry' : 'Leave the leaderboard' }}
-        </button>
-      </div>
       </template>
+      <NameGate v-if="pending" @saved="nameSaved" @cancel="nameCancelled" />
     </div>
   `,
 };

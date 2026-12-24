@@ -7,13 +7,14 @@ import { initials, avatarStyle } from './appearance.js';
 import {
   LIMITS, peekMusicPosts, listMusicPosts, createMusicPost, deleteMusicPost, validateMusicPost,
 } from './social.js';
-import { useSocial, STATUS_NOTE, shortDate } from './social-ui.js';
+import { useSocial, useNameGate, NameGate, StatusNote, shortDate } from './social-ui.js';
 
 const { ref, computed, onMounted } = Vue;
 
 export const MusicView = {
-  emits: ['go-settings'],
+  components: { NameGate, StatusNote },
   setup() {
+    const { pending, withName, nameSaved, nameCancelled } = useNameGate();
     const { social, canUse, signIn, onError, canDelete } = useSocial();
     // The last list this phone saw, shown at once; the fresh one replaces it
     const cached = peekMusicPosts();
@@ -72,7 +73,7 @@ export const MusicView = {
     onMounted(load);
 
     return {
-      social, canUse, signIn, canDelete, loading, posts, busy, error, confirmingId, showForm,
+      pending, withName, nameSaved, nameCancelled, load, social, canUse, signIn, canDelete, loading, posts, busy, error, confirmingId, showForm,
       title, artist, link, note, canPost, LIMITS,
       share, remove, shortDate, initials, avatarStyle,
     };
@@ -81,10 +82,10 @@ export const MusicView = {
     <div class="main-content">
       <p class="section-title">Music</p>
       <p class="text-sm text-secondary mb-4" style="line-height:1.45;">Songs to train to, with a word on why.</p>
-      ${STATUS_NOTE}
+      <StatusNote what="see and share songs" @retry="load" />
 
-      <template v-if="social.displayName && canUse(social.status)">
-        <button v-if="!showForm" class="btn btn-outline mb-4" @click="showForm = true">Recommend a song</button>
+      <template v-if="social.status === 'server'">
+        <button v-if="!showForm" class="btn btn-outline mb-4" @click="withName(() => showForm = true)">Recommend a song</button>
         <div v-else class="card mb-4">
           <p class="card-title">Recommend a song</p>
           <input class="input mb-2" type="text" :maxlength="LIMITS.title" placeholder="Song title" v-model="title" :disabled="busy">
@@ -101,9 +102,9 @@ export const MusicView = {
 
       <p v-if="error" class="text-sm text-danger mb-4">{{ error }}</p>
       <p v-if="loading" class="text-sm text-secondary">Loading…</p>
-      <p v-else-if="!posts.length && social.status !== 'signed-out'" class="text-sm text-secondary">No songs yet.</p>
+      <p v-else-if="!posts.length && social.status === 'server'" class="text-sm text-secondary">No songs yet.</p>
 
-      <article v-for="post in posts" :key="post.id" class="card social-card">
+      <article v-for="post in (social.status === 'local' ? [] : posts)" :key="post.id" class="card social-card">
         <div class="social-head">
           <span class="avatar" :style="avatarStyle(post.displayName)">{{ initials(post.displayName) }}</span>
           <div style="flex:1; min-width:0;">
@@ -116,11 +117,12 @@ export const MusicView = {
           <span class="text-xs text-muted">{{ post.displayName }} · {{ shortDate(post.createdAt) }}</span>
           <span class="social-actions">
             <a v-if="post.link" class="text-link text-sm" :href="post.link" target="_blank" rel="noopener noreferrer">Open <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-1px"><path d="M14 5h5v5"/><path d="M19 5l-8 8"/><path d="M17 14v5H5V7h5"/></svg></a>
-            <button v-if="canDelete(post.userId) && canUse(social.status)" class="text-link text-link--quiet text-sm" :class="{ 'text-danger': confirmingId === post.id }"
+            <button v-if="canDelete(post.userId) && social.status === 'server'" class="text-link text-link--quiet text-sm" :class="{ 'text-danger': confirmingId === post.id }"
               :disabled="busy" @click="remove(post)">{{ confirmingId === post.id ? 'Delete?' : 'Delete' }}</button>
           </span>
         </div>
       </article>
+      <NameGate v-if="pending" @saved="nameSaved" @cancel="nameCancelled" />
     </div>
   `,
 };

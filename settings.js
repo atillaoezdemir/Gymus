@@ -9,12 +9,16 @@
 // is kept on the server when there is one, so every device of yours shows it.
 
 import { ACCENTS, readAppearance, setAppearance } from './appearance.js';
-import { social, refreshMe, saveDisplayName, LIMITS } from './social.js';
+import { social, refreshMe, saveDisplayName, leaveLeaderboard, LIMITS } from './social.js';
+import { publishProfile, stopSharing } from './share.js';
+import { PAGES, shownPages, setPageShown } from './pages.js';
 import { ImportExportView } from './setup.js';
 import { SyncView, DeleteDataView, PasskeyView } from './sync-view.js';
 import { sync } from './sync.js';
 import { InviteView } from './invite-view.js';
 import { REST_CHOICES, readRestReminder, saveRestReminder, primeSound, playRestSound } from './sound.js';
+
+import { rpeOn, setRpeOn } from './effort.js';
 
 const { ref, computed, watch, onUnmounted } = Vue;
 
@@ -45,6 +49,8 @@ export const SettingsView = {
     const setTheme = theme => { appearance.value = setAppearance({ theme }); };
     const setAccent = accent => { appearance.value = setAppearance({ accent }); };
     const accent = computed(() => ACCENTS.find(a => a.id === appearance.value.accent) || ACCENTS[0]);
+
+    const rpeInfo = ref(false);
 
     // Rest reminder: a switch, and the lengths only while it is on
     const rest = ref(readRestReminder());
@@ -95,9 +101,29 @@ export const SettingsView = {
       : nameState.value || 'Shown on your songs, events and leaderboard entry.');
     const nameFailed = computed(() => !!nameState.value && !['saving', 'saved'].includes(nameState.value));
 
+    // What you take part in: sharing a profile, and the leaderboard itself
+    const busy = ref(false);
+    const boardError = ref('');
+    const confirmingLeave = ref(false);
+    async function change(fn) {
+      busy.value = true;
+      boardError.value = '';
+      try { await fn(); }
+      catch (err) { boardError.value = err?.offline ? 'No internet connection. Try again later.' : (err?.message || 'Something went wrong.'); }
+      finally { busy.value = false; }
+    }
+    const toggleSharing = () => change(() => social.sharing ? stopSharing() : publishProfile({ force: true }));
+    function leave() {
+      if (!confirmingLeave.value) { confirmingLeave.value = true; return; }
+      confirmingLeave.value = false;
+      change(leaveLeaderboard);
+    }
+
     return {
+      PAGES, shownPages, setPageShown, busy, boardError, confirmingLeave, toggleSharing, leave,
       page, open, back, TITLES, sync, social,
       THEMES, accents: ACCENTS, appearance, accent, setTheme, setAccent,
+      rpeOn, setRpeOn, rpeInfo,
       rest, restChoices, restLabel, setRest, toggleRest, trySound, soundFailed,
       name, nameNote, nameFailed, onNameInput, onNameBlur, LIMITS,
     };
@@ -130,6 +156,17 @@ export const SettingsView = {
         <section class="pref-group">
           <p class="label pref-head">Workout</p>
           <div class="pref-list">
+            <div class="pref-row pref-row--static">
+              <span class="pref-name body-name">Effort rating (RPE)
+                <button type="button" class="body-info" :aria-expanded="rpeInfo" aria-label="What is RPE?" @click="rpeInfo = !rpeInfo">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v5.5"/><circle cx="12" cy="7.6" r="0.6" fill="currentColor"/></svg>
+                </button>
+              </span>
+              <button type="button" class="pref-switch" role="switch" :aria-checked="rpeOn" aria-label="Effort rating (RPE)" @click="setRpeOn(!rpeOn)">
+                <span :class="['switch', rpeOn && 'on']" aria-hidden="true"></span>
+              </button>
+            </div>
+            <p v-if="rpeInfo" class="body-how">How hard a set felt, from 0 to 10. 10: not one more rep. 8: about 2 more. 6: about 4 more. Turn it off to log only weight and reps; earlier ratings are kept.</p>
             <button class="pref-row" @click="open('rest')">
               <span class="pref-name">Rest reminder</span>
               <span class="pref-value">{{ rest ? restLabel(rest) : 'Off' }}</span>
@@ -158,6 +195,30 @@ export const SettingsView = {
             </button>
           </div>
           <p :class="['pref-foot', nameFailed && 'text-danger']">{{ nameNote }}</p>
+        </section>
+
+        <section class="pref-group">
+          <p class="label pref-head">Pages in the menu</p>
+          <div class="pref-list">
+            <button v-for="p in PAGES" :key="p.id" class="pref-row" role="switch" :aria-checked="shownPages[p.id]" @click="setPageShown(p.id, !shownPages[p.id])">
+              <span class="pref-name">{{ p.label }}</span>
+              <span :class="['switch', shownPages[p.id] && 'on']" aria-hidden="true"></span>
+            </button>
+          </div>
+        </section>
+
+        <section v-if="social.joined && social.status && social.status !== 'local'" class="pref-group">
+          <p class="label pref-head">Leaderboard</p>
+          <div class="pref-list">
+            <button class="pref-row" role="switch" :aria-checked="social.sharing" :disabled="busy" @click="toggleSharing">
+              <span class="pref-name">Share my profile</span>
+              <span :class="['switch', social.sharing && 'on']" aria-hidden="true"></span>
+            </button>
+            <button class="pref-row" :disabled="busy" @click="leave">
+              <span :class="['pref-name', confirmingLeave && 'text-danger']">{{ confirmingLeave ? 'Tap again to leave' : 'Leave the leaderboard' }}</span>
+            </button>
+          </div>
+          <p :class="['pref-foot', boardError && 'text-danger']">{{ boardError || 'Your profile shows your programme, sets, estimated maxes and live progress to members.' }}</p>
         </section>
 
         <section class="pref-group">

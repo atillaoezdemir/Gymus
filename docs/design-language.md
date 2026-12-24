@@ -94,6 +94,8 @@ overhangs padding rather than shrinking the hit area).
 - A list opened from a control unfolds **from that control** (the exercise
   picker drops down under the title and closes by tapping outside, tapping the
   title again or Escape). Bottom sheets are for confirmations only.
+- A missing name is asked for when it is first needed (sharing, voting,
+  joining), in a card over a dimmed page; then the tapped action carries on.
 - The same state looks the same everywhere: current = dark, done = green tick,
   started = green ring, waiting = grey dot.
 

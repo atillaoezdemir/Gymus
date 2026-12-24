@@ -5,8 +5,9 @@
 // for days trained; body measurements only for days measured.
 
 import { db } from './db.js';
+import { rpeOn } from './effort.js';
 import { PARTS, FIELDS, PROFILE, bodyFat } from './body.js';
-import { weekStartDate } from './stats.js';
+import { weekStartDate, estimate1rm } from './stats.js';
 import {
   DAY_MS, fmtDay, fmtNum, FONT, ACCENT, TOP_LINE, CARD, TICK,
   refreshPalette, TOOLTIP, hoverLine, GAP_DAYS, dateAxis, valueAxis, dismissTips,
@@ -48,8 +49,10 @@ function buildMetrics(sessions, measurements) {
   };
   for (const s of sessions) {
     const day = dayKey(s.date);
-    for (const [k, label, unit = '', dec = 0] of CHECKIN) add('Check-in', k, label, unit, dec, day, s.ev[k]);
-    for (const [k, label, unit = '', dec = 0] of SESSION) add('Session', k, label, unit, dec, day, s[k]);
+    for (const [k, label, unit = '', dec = 0] of CHECKIN)
+      add('Check-in', k, k === 'overallSessionRpe' && !rpeOn.value ? 'Session effort' : label, unit, dec, day, s.ev[k]);
+    for (const [k, label, unit = '', dec = 0] of SESSION)
+      if (k !== 'avgRpe' || rpeOn.value) add('Session', k, label, unit, dec, day, s[k]);
     for (const el of s.exercises) {
       if (!el.work.length) continue;
       const best = f => Math.max(0, ...el.work.map(f)) || null;
@@ -57,7 +60,7 @@ function buildMetrics(sessions, measurements) {
       if (el.work.some(x => x.weight > 0)) {
         add('Exercises', id + 'top', `${el.exerciseName} · top weight`, 'kg', 1, day, best(x => x.weight || 0));
         add('Exercises', id + 'e1rm', `${el.exerciseName} · est. 1RM`, 'kg', 1, day,
-          best(x => x.reps > 0 && x.reps <= 12 && x.weight > 0 ? x.weight * (1 + x.reps / 30) : 0));
+          best(x => estimate1rm(x.weight, x.reps) || 0));
       } else {
         add('Exercises', id + 'reps', `${el.exerciseName} · best set`, 'reps', 0, day, best(x => x.reps || 0));
       }
@@ -86,6 +89,21 @@ function againstUsual(points) {
     const before = points.slice(0, i).filter(q => t - dayTime(q.day) <= USUAL_DAYS * DAY_MS);
     return before.length < 2 ? [] : [{ day: p.day, v: p.v - mean(before.map(q => q.v)) }];
   });
+}
+
+// Body measurements are too far apart for a six-week average: each side loses
+// its straight-line trend over time instead
+function detrend(pairs) {
+  const t = pairs.map(p => dayTime(p.day) / DAY_MS), mt = mean(t);
+  const tt = t.reduce((a, v) => a + (v - mt) ** 2, 0);
+  if (!tt) return pairs;
+  const off = key => {
+    const mv = mean(pairs.map(p => p[key]));
+    const slope = pairs.reduce((a, p, i) => a + (t[i] - mt) * (p[key] - mv), 0) / tt;
+    return (p, i) => p[key] - mv - slope * (t[i] - mt);
+  };
+  const x = off('x'), y = off('y');
+  return pairs.map((p, i) => ({ day: p.day, x: x(p, i), y: y(p, i) }));
 }
 
 // The points two metrics share: [{ day, x, y }] and what one point stands for
@@ -162,9 +180,9 @@ export const CompareView = {
     const hasBody = computed(() => [a.value, b.value].some(m => m?.group === 'Body'));
     const relative = computed(() => usual.value && !hasBody.value);
 
-    const series = m => {
+    const series = (m, usually = relative.value) => {
       if (!m) return [];
-      const points = relative.value ? againstUsual(m.points) : m.points;
+      const points = usually ? againstUsual(m.points) : m.points;
       const from = range.value ? dayKey(new Date(Date.now() - range.value * DAY_MS)) : '';
       return points.filter(p => p.day >= from);
     };
@@ -180,7 +198,12 @@ export const CompareView = {
 
     const link = computed(() => {
       if (!a.value || !b.value || a.value.id === b.value.id) return null;
-      const { pairs, per } = pairUp(a.value, aPoints.value, b.value, bPoints.value);
+      // Two things that both rise over the months look linked even when they are
+      // not, so the link is always read with that rise taken out
+      const body = hasBody.value;
+      const shared = pairUp(a.value, series(a.value, !body), b.value, series(b.value, !body));
+      const per = shared.per;
+      const pairs = body ? detrend(shared.pairs) : shared.pairs;
       const line = fit(pairs);
       const count = `${pairs.length} ${per}${pairs.length === 1 ? '' : 's'}`;
       const out = { pairs, per, line, count };
@@ -188,13 +211,13 @@ export const CompareView = {
       if (!line) return { ...out, title: 'Nothing to compare', text: 'One of the two has not changed in this period.' };
       const r = Math.abs(line.r), facts = `r = ${line.r.toFixed(2).replace('-', '−')} · ${count}`;
       // Below this, chance alone gives such an r more than about 1 time in 20
-      if (r < Math.max(0.2, 2 / Math.sqrt(pairs.length))) {
+      if (r < Math.max(0.2, 2 / Math.sqrt(pairs.length - (body ? 1 : 0)))) {
         return r >= 0.3
           ? { ...out, title: 'No clear link yet', text: `With only ${count}, this could still be chance.`, facts }
           : { ...out, title: 'No clear link', text: 'These two move independently, as far as the data shows.', facts };
       }
       return { ...out, title: `${r < 0.4 ? 'Weak' : r < 0.6 ? 'Moderate' : 'Strong'} link`,
-        text: `Higher ${b.value.label} tends to come with ${line.r > 0 ? 'higher' : 'lower'} ${a.value.label}.`, facts };
+        text: `When ${b.value.label} is above your ${body ? 'trend' : 'usual'}, ${a.value.label} tends to be ${line.r > 0 ? 'above' : 'below'} it.`, facts };
     });
 
     const average = points => points.length ? mean(points.map(p => p.v)) : null;
@@ -242,6 +265,7 @@ export const CompareView = {
       };
     }
 
+    const against = () => hasBody.value ? 'vs trend' : 'vs usual';
     function scatterConfig() {
       const { pairs, line, per } = link.value;
       const xs = pairs.map(p => p.x);
@@ -258,11 +282,11 @@ export const CompareView = {
           ...base(),
           plugins: { legend: { display: false }, tooltip: { ...TOOLTIP, bodyFont: { size: 13, weight: '600', family: FONT }, filter: item => item.datasetIndex === 0, callbacks: {
             title: items => (per === 'week' ? 'Week of ' : '') + fmtDay(dayTime(items[0].raw.day)),
-            label: item => [`${a.value.label} ${show(item.raw.y, a.value)}`, `${b.value.label} ${show(item.raw.x, b.value)}`],
+            label: item => [`${a.value.label} ${show(item.raw.y, a.value, true)}`, `${b.value.label} ${show(item.raw.x, b.value, true)}`],
           } } },
           scales: {
-            x: plainAxis({ grace: '5%', type: 'linear', title: axisTitle(b.value.label) }),
-            y: plainAxis({ grace: '8%', title: axisTitle(a.value.label) }),
+            x: plainAxis({ grace: '5%', type: 'linear', title: axisTitle(`${b.value.label}, ${against()}`) }),
+            y: plainAxis({ grace: '8%', title: axisTitle(`${a.value.label}, ${against()}`) }),
           },
         },
       };
@@ -323,16 +347,14 @@ export const CompareView = {
           <div class="seg seg--sm cmp-seg" v-seg>
             <button v-for="r in RANGES" :key="r.key" type="button" :class="['seg-btn', { active: range === r.key }]" @click="range = r.key">{{ r.label }}</button>
           </div>
-          <template v-if="!hasBody">
-            <div class="seg seg--sm cmp-seg" v-seg>
-              <button v-for="m in MODES" :key="m.label" type="button" :class="['seg-btn', { active: usual === m.key }]" @click="usual = m.key">{{ m.label }}</button>
-            </div>
-            <p v-if="usual" class="an-sub">Each day compared with your average of the six weeks before it, so long-term progress drops out.</p>
-          </template>
         </section>
 
         <section class="card an-card">
           <div class="an-card-head"><span class="label">Over time</span><span class="an-head-note">Average</span></div>
+          <div v-if="!hasBody" class="seg seg--sm cmp-seg" v-seg>
+            <button v-for="m in MODES" :key="m.label" type="button" :class="['seg-btn', { active: usual === m.key }]" @click="usual = m.key">{{ m.label }}</button>
+          </div>
+          <p v-if="relative" class="an-sub">Each day compared with your average of the six weeks before it.</p>
           <p v-for="(s, i) in summary" :key="i" class="cmp-avg">
             <span><i :class="['an-key-line', { 'an-key-line--top': i }]"></i>{{ s.m.label }}</span><b>{{ s.value }}</b>
           </p>
@@ -349,6 +371,7 @@ export const CompareView = {
             <template v-if="link.per === 'day'">One dot is one training day.</template>
             <template v-else-if="link.per === 'week'">These two rarely share a day, so one dot is one week.</template>
             <template v-else>One dot is one measurement, with training averaged over two weeks either side.</template>
+            {{ hasBody ? 'Each is measured from its own trend' : 'Each day is measured from your six weeks before' }}, so steady progress alone does not count.
             A link does not show that one causes the other.
           </p>
         </section>

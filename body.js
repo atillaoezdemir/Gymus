@@ -1,5 +1,5 @@
-// body.js — Body view (menu: "Body"): body measurements, taken every couple of
-// months, so each part can be followed over time.
+// body.js — Body view (menu: "Body"): body measurements, followed over time.
+// Suggested: weight twice a week, the girths every two months.
 //
 // One entry per day in db.measurements: { id, date: 'YYYY-MM-DD', values }.
 // Only what was filled in is stored.
@@ -13,29 +13,31 @@ import { BodyMap, BodyMeasure } from './body-map.js';
 
 const { ref, computed, onMounted, onUnmounted } = Vue;
 
-// What is measured, and exactly where. `sides`: taken left and right, stored
+// What is measured, and exactly where (`howFemale`: where the body fat formula
+// wants another spot for women). `sides`: taken left and right, stored
 // as <id>L and <id>R.
 const PARTS = [
   { id: 'weight', label: 'Weight', unit: 'kg',
-    how: 'Same scale each time, with little or no clothing.' },
+    how: 'Same scale each time, with little or no clothing. Twice a week.' },
   { id: 'neck', label: 'Neck',
-    how: 'Around the thickest part, at the Adam\'s apple.' },
+    how: 'Just below the Adam\'s apple, relaxed. Every two months.' },
   { id: 'shoulders', label: 'Shoulders',
-    how: 'Around the thickest part of the shoulders, across chest and upper back.' },
+    how: 'Around the thickest part of the shoulders, across chest and upper back. Every two months.' },
   { id: 'chest', label: 'Chest',
-    how: 'Around the thickest part, at nipple height or just above.' },
+    how: 'Around the thickest part, at nipple height or just above. Every two months.' },
   { id: 'arm', label: 'Arm', sides: true,
-    how: 'Around the thickest part of the upper arm, in a classic biceps pose.' },
+    how: 'Around the thickest part of the upper arm, in a classic biceps pose. Every two months.' },
   { id: 'forearm', label: 'Forearm', sides: true,
-    how: 'Around the thickest part, just below the elbow, fist clenched.' },
+    how: 'Around the thickest part, just below the elbow, fist clenched. Every two months.' },
   { id: 'waist', label: 'Waist',
-    how: 'At the navel, after breathing out all the air you can.' },
+    how: 'At the navel (belly button), tape level, relaxed, after breathing out all the air you can. Every two months.',
+    howFemale: 'At the narrowest part, usually a little above the navel, tape level, relaxed, after breathing out all the air you can. Every two months.' },
   { id: 'hips', label: 'Hips',
-    how: 'Around the thickest part of the buttocks, feet together.' },
+    how: 'Around the thickest part of the buttocks, feet together. Every two months.' },
   { id: 'thigh', label: 'Thigh', sides: true,
-    how: 'Around the thickest part.' },
+    how: 'Around the thickest part. Every two months.' },
   { id: 'calf', label: 'Calf', sides: true,
-    how: 'Around the thickest part.' },
+    how: 'Around the thickest part. Every two months.' },
 ].map(p => ({ unit: 'cm', ...p }));
 
 // The stored values: one per part, two for a part with sides
@@ -164,6 +166,8 @@ export const BodyView = {
       return days <= 0 ? 'today' : days === 1 ? 'yesterday' : days + ' days ago';
     });
 
+    const howFor = p => (profile.value.female && p.howFemale) || p.how;
+
     const rows = computed(() => PARTS.map(part => {
       const series = keys(part).map(k => {
         const points = (entries.value || []).filter(e => e.values[k.id] != null)
@@ -181,7 +185,7 @@ export const BodyView = {
       const days = [...new Set(series.flatMap(x => x.points.map(p => p.date)))].sort().reverse()
         .map(date => ({ date, values: series.map(x => x.points.find(p => p.date === date)?.value ?? '—') }));
       return {
-        ...part, series: lines(series), days,
+        ...part, how: howFor(part), series: lines(series), days,
         chart: series.some(x => x.points.length > 1),
         total: series.some(x => x.total),
       };
@@ -236,9 +240,10 @@ export const BodyView = {
       close();
     }
 
-    const measure = ids => { queue.value = PARTS.filter(x => [].concat(ids).includes(x.id)); window.scrollTo(0, 0); };
+    const toMeasure = parts => parts.map(p => ({ ...p, how: howFor(p) }));
+    const measure = ids => { queue.value = toMeasure(PARTS.filter(x => [].concat(ids).includes(x.id))); window.scrollTo(0, 0); };
     // Weight first, then down the body
-    const measureAll = () => { queue.value = PARTS; window.scrollTo(0, 0); };
+    const measureAll = () => { queue.value = toMeasure(PARTS); window.scrollTo(0, 0); };
     const stopMeasuring = () => { queue.value = null; window.scrollTo(0, 0); };
 
     // Numbers measured one at a time all land on today's entry
@@ -263,7 +268,7 @@ export const BodyView = {
 
     return {
       PARTS, keys, ICON_INFO, heightInput, askHeight, fatRow, shown, fats, fatNeeds, height, female, saveProfile, setSex, sync, entries, form, open, info, sure, error, latest, since, rows, history, filled,
-      before, edit, close, save, remove, showDate, today,
+      before, edit, close, save, remove, showDate, today, howFor,
       profile, queue, measure, measureAll, stopMeasuring, saveSome,
     };
   },
@@ -276,7 +281,8 @@ export const BodyView = {
           <ul class="body-rules">
             <li>In the morning, after the toilet, before eating or drinking.</li>
             <li>At least 48 hours after training, so pump and swelling are gone. Wait longer while a muscle is still sore.</li>
-            <li>Standing, with every muscle you can flexed, except the belly.</li>
+            <li>Standing, breathed out as far as you can.</li>
+            <li>Flex each muscle fully, except neck and waist: leave those relaxed.</li>
           </ul>
         </div>
         <p class="pref-foot mb-4">Fill in what you measured; the rest can stay empty. The grey numbers are your last ones.</p>
@@ -298,7 +304,7 @@ export const BodyView = {
               </label>
               <span class="body-unit">{{ p.unit }}</span>
             </div>
-            <p v-if="info === p.id" class="body-how">{{ p.how }}</p>
+            <p v-if="info === p.id" class="body-how">{{ howFor(p) }}</p>
           </template>
         </div>
         <p v-if="error" class="pref-foot text-danger mb-4">{{ error }}</p>
@@ -309,7 +315,7 @@ export const BodyView = {
 
       <template v-else-if="entries">
         <p class="section-title">Body</p>
-        <p class="pref-foot mb-4">{{ latest ? 'Last measured ' + since + '.' : 'Measure every couple of months to see how each part changes.' }}</p>
+        <p class="pref-foot mb-4">{{ latest ? 'Last measured ' + since + '.' : 'Weigh twice a week, measure the rest every two months.' }}</p>
         <BodyMap :entries="entries" :female="profile.female" :height="profile.height"
           :fat="fatRow?.days[0].values[0]" @height="askHeight" @measure="measure" @all="measureAll" />
         <button class="btn btn-ghost mb-4" @click="edit()">Type several at once</button>
