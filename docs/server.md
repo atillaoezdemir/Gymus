@@ -11,7 +11,7 @@ users who turn on sync (below).
   verifies the Access JWT itself (`ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`) and
   refuses everything without one.
 - The app picks its backend at runtime (`social.js`): if `/api/me` answers it
-  uses the server; anywhere else (GitHub Pages, `python3 -m http.server`) it
+  uses the server; anywhere else (e.g. `python3 -m http.server`) it
   keeps the shared views on the device.
 - Input rules live in `social-rules.js`, used by both the app and the Worker.
 - Each user's display name and leaderboard choice are stored on the server
@@ -81,7 +81,7 @@ and, when deploying, with `--remote`.
 
 ## Going live
 
-Pushing `main` deploys it (and GitHub Pages serves the same branch, without the server): `.githooks/pre-push` runs `wrangler deploy` on
+Pushing `main` deploys it: `.githooks/pre-push` runs `wrangler deploy` on
 exactly the pushed commit, and stops the push if that fails. Once per clone:
 
 ```bash
