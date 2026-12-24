@@ -1,5 +1,5 @@
-// body.js — Body view (menu: "Body"): body measurements, taken every couple of
-// months, so each part can be followed over time.
+// body.js — Body view (menu: "Body"): body measurements, followed over time.
+// Suggested: weight twice a week, the girths every two months.
 //
 // One entry per day in db.measurements: { id, date: 'YYYY-MM-DD', values }.
 // Only what was filled in is stored.
@@ -16,23 +16,23 @@ const { ref, computed, onMounted, onUnmounted } = Vue;
 // as <id>L and <id>R.
 const PARTS = [
   { id: 'weight', label: 'Weight', unit: 'kg',
-    how: 'Same scale each time, with little or no clothing.' },
+    how: 'Same scale each time, with little or no clothing. Twice a week.' },
   { id: 'neck', label: 'Neck',
-    how: 'Around the thickest part, at the Adam\'s apple.' },
+    how: 'Around the thickest part, at the Adam\'s apple. Every two months.' },
   { id: 'shoulders', label: 'Shoulders',
-    how: 'Around the thickest part of the shoulders, across chest and upper back.' },
+    how: 'Around the thickest part of the shoulders, across chest and upper back. Every two months.' },
   { id: 'chest', label: 'Chest',
-    how: 'Around the thickest part, at nipple height or just above.' },
+    how: 'Around the thickest part, at nipple height or just above. Every two months.' },
   { id: 'arm', label: 'Arm', sides: true,
-    how: 'Around the thickest part of the upper arm, in a classic biceps pose.' },
+    how: 'Around the thickest part of the upper arm, in a classic biceps pose. Every two months.' },
   { id: 'waist', label: 'Waist',
-    how: 'At the navel, after breathing out all the air you can.' },
+    how: 'At the navel, after breathing out all the air you can. Every two months.' },
   { id: 'hips', label: 'Hips',
-    how: 'Around the thickest part of the buttocks, feet together.' },
+    how: 'Around the thickest part of the buttocks, feet together. Every two months.' },
   { id: 'thigh', label: 'Thigh', sides: true,
-    how: 'Around the thickest part.' },
+    how: 'Around the thickest part. Every two months.' },
   { id: 'calf', label: 'Calf', sides: true,
-    how: 'Around the thickest part.' },
+    how: 'Around the thickest part. Every two months.' },
 ].map(p => ({ unit: 'cm', ...p }));
 
 // The stored values: one per part, two for a part with sides
@@ -283,7 +283,7 @@ export const BodyView = {
 
       <template v-else-if="entries">
         <p class="section-title">Body</p>
-        <p class="pref-foot mb-4">{{ latest ? 'Last measured ' + since + '.' : 'Measure every couple of months to see how each part changes.' }}</p>
+        <p class="pref-foot mb-4">{{ latest ? 'Last measured ' + since + '.' : 'Weigh twice a week, measure the rest every two months.' }}</p>
         <button class="btn btn-primary mb-4" @click="edit()">New measurement</button>
 
         <div class="pref-list mb-4">
