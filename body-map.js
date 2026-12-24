@@ -1,10 +1,17 @@
 // body-map.js — the Body view as a picture (experimental): a front figure whose
 // parts are shaded by how well developed they are, compared with each other or
-// with their own first measurement, and a one-part-at-a-time screen to measure.
+// with their own first measurement, or (front and back) by how much the logged
+// sets trained each muscle lately; and a one-part-at-a-time screen to measure.
 
 import { ValueWheel, vSeg, vFooterSpace } from './components.js';
+import { db } from './db.js';
+import { onSynced } from './sync.js';
+import { weeklySets } from './muscles.js';
 
-const { ref, computed, watch } = Vue;
+const { ref, computed, watch, onMounted, onUnmounted } = Vue;
+
+// Weekly sets at which a muscle is fully shaded (10–20 is the usual advice)
+const ENOUGH = 12;
 
 // How large each part typically is next to the chest (chest = 1). Men:
 // McCallum's proportions, plus a usual figure for shoulders and forearm; women:
@@ -39,6 +46,23 @@ const EXTRA = [   // head, hands and feet: not measured
   'M100 8 C90 8 84 15 84 26 C84 38 91 47 100 47 Z',
   'M39.500 206 L48.500 208 C50 216 47 228 42 229 C37 229 35 218 39.500 206 Z',
   'M75 392 H83 C85 400 85 406 83 409 H68 C66 403 70 398 75 392 Z',
+];
+
+// The training picture names muscles, not tape measurements: the same outline
+// seen from the front and the back. A null muscle is never shaded.
+const VIEWS = [
+  { id: 'Front', shapes: [
+    [SHAPES.neck, null], [SHAPES.shoulders, 'shoulders'], [SHAPES.chest, 'chest'], [SHAPES.arm, 'biceps'],
+    [SHAPES.forearm, 'forearms'], [SHAPES.waist, 'abs'], [SHAPES.hips, null], [SHAPES.thigh, 'quads'], [SHAPES.calf, 'calves'],
+  ] },
+  { id: 'Back', shapes: [
+    [SHAPES.neck, 'upperBack'], [SHAPES.shoulders, 'shoulders'],
+    ['M98.5 83 C93 83 87 83 82 84 C86 94 92 104 98.5 112 Z', 'upperBack'],
+    ['M78 86 C74 88 71 90 70 93 C68 108 73 122 79 132 C85 140 92 145 98.5 147 V117 C91 108 83 97 78 86 Z', 'lats'],
+    ['M76 133 C78 147 79 160 78 172 C85 176 92 176 98.5 176 V151 C90 149 82 142 76 133 Z', 'lowerBack'],
+    [SHAPES.arm, 'triceps'], [SHAPES.forearm, 'forearms'], [SHAPES.hips, 'glutes'],
+    [SHAPES.thigh, 'hamstrings'], [SHAPES.calf, 'calves'],
+  ] },
 ];
 
 // Where each label sits: side of the figure, height, and the point it names.
@@ -78,8 +102,37 @@ export const BodyMap = {
   props: { entries: Array, female: Boolean },
   emits: ['measure', 'all'],
   setup(props) {
-    const mode = ref(localStorage.getItem('gymus-body-mode') === 'change' ? 'change' : 'balance');
-    watch(mode, m => localStorage.setItem('gymus-body-mode', m));
+    // What was last picked; before that, training if nothing was measured yet
+    const stored = localStorage.getItem('gymus-body-mode');
+    const mode = ref(['balance', 'change', 'training'].includes(stored) ? stored
+      : props.entries.length ? 'balance' : 'training');
+    const pick = m => { mode.value = m; localStorage.setItem('gymus-body-mode', m); };
+
+    const logs = ref([]);
+    const load = async () => { logs.value = await db.sessionLogs.toArray(); };
+    onMounted(load);
+    onUnmounted(onSynced(load));
+
+    const training = computed(() => weeklySets(logs.value));
+    const muscles = computed(() => [...training.value.list].sort((a, b) => b.sets - a.sets)
+      .map(m => ({ ...m, level: clamp(m.sets / ENOUGH) })));
+    const views = computed(() => {
+      const sets = Object.fromEntries(muscles.value.map(m => [m.id, m]));
+      return VIEWS.map(v => ({ id: v.id, shapes: v.shapes.flatMap(([d, muscle], i) => ['L', 'R'].map(side => ({
+        key: i + side, d, side, muscle,
+        fill: sets[muscle]?.sets ? shade(sets[muscle].level) : '',
+      }))) }));
+    });
+    const picked = ref('');          // the muscle whose exercises are listed
+    const choose = id => { if (id) picked.value = picked.value === id ? '' : id; };
+    const trainingVerdict = computed(() => {
+      if (!muscles.value.some(m => m.sets)) return 'No sets logged in the last four weeks.';
+      const none = muscles.value.filter(m => !m.sets).map(m => m.label.toLowerCase());
+      if (!none.length) return 'Every muscle got some work.';
+      if (none.length > 4) return `${none.length} muscles got no sets.`;
+      const s = none.length > 1 ? none.slice(0, -1).join(', ') + ' and ' + none[none.length - 1] : none[0];
+      return `Nothing for ${s}.`;
+    });
 
     // Newest and first value of every part
     const values = computed(() => Object.fromEntries(MARKS.map(m => {
@@ -164,15 +217,55 @@ export const BodyMap = {
       ];
     });
 
-    return { SHAPES, EXTRA, mode, parts, shapes, verdict, stats };
+    return { SHAPES, EXTRA, ENOUGH, mode, pick, parts, shapes, verdict, stats, training, muscles, views, picked, choose, trainingVerdict };
   },
   template: `
     <div>
       <div class="seg seg--sm map-seg" v-seg role="group" aria-label="What the shading shows">
-        <button :class="['seg-btn', mode === 'balance' && 'active']" @click="mode = 'balance'">Balance</button>
-        <button :class="['seg-btn', mode === 'change' && 'active']" @click="mode = 'change'">Progress</button>
+        <button :class="['seg-btn', mode === 'balance' && 'active']" @click="pick('balance')">Balance</button>
+        <button :class="['seg-btn', mode === 'change' && 'active']" @click="pick('change')">Progress</button>
+        <button :class="['seg-btn', mode === 'training' && 'active']" @click="pick('training')">Training</button>
       </div>
 
+      <template v-if="mode === 'training'">
+        <div class="card map-card">
+          <div class="map-views">
+            <figure v-for="v in views" :key="v.id">
+              <svg viewBox="30 0 140 420" aria-hidden="true">
+                <g v-for="flip in ['', 'translate(200 0) scale(-1 1)']" :key="flip" :transform="flip">
+                  <path v-for="(d, i) in EXTRA" :key="i" :d="d" class="map-extra" />
+                </g>
+                <path v-for="s in v.shapes" :key="s.key" :d="s.d" :transform="s.side === 'R' ? 'translate(200 0) scale(-1 1)' : null"
+                  :class="['map-part', !s.muscle && 'map-part--off', s.muscle && picked === s.muscle && 'map-part--picked']"
+                  :style="s.fill ? { fill: s.fill } : null" @click="choose(s.muscle)" />
+              </svg>
+              <figcaption class="label">{{ v.id }}</figcaption>
+            </figure>
+          </div>
+          <div class="map-legend" aria-hidden="true"><span>None</span><i></i><span>{{ ENOUGH }}+ sets a week</span></div>
+          <p class="map-verdict">{{ trainingVerdict }}</p>
+        </div>
+
+        <p class="label pref-head">Sets a week, last 4 weeks</p>
+        <div class="pref-list mb-4">
+          <template v-for="m in muscles" :key="m.id">
+            <button class="pref-row map-muscle" :aria-expanded="picked === m.id" @click="choose(m.id)">
+              <span class="pref-name">{{ m.label }}</span>
+              <span class="map-bar" aria-hidden="true"><i :style="{ width: m.level * 100 + '%' }"></i></span>
+              <span class="pref-value">{{ m.sets }}</span>
+            </button>
+            <div v-if="picked === m.id" class="body-detail">
+              <p v-for="e in m.exercises" :key="e.name" class="body-point"><span>{{ e.name }}</span><b>{{ e.sets }}</b></p>
+              <p v-if="!m.exercises.length" class="body-point"><span>No exercise trained this lately.</span></p>
+            </div>
+          </template>
+        </div>
+        <p class="pref-foot mb-4">A set counts once for the muscles doing the work and half for those helping, judged by the exercise's name.
+          <template v-if="training.unknown.length"> Not counted, name not recognised: {{ training.unknown.join(', ') }}.</template>
+        </p>
+      </template>
+
+      <template v-else>
       <div class="card map-card">
         <div class="map">
           <svg viewBox="0 0 200 420" class="map-figure" aria-hidden="true">
@@ -206,6 +299,7 @@ export const BodyMap = {
         </button>
       </div>
       <button class="btn btn-primary mb-4" @click="$emit('all')">Measure step by step</button>
+      </template>
     </div>
   `,
 };
