@@ -395,7 +395,7 @@ export const SetEditor = {
   directives: { footerSpace: vFooterSpace },
   setup(props, { emit }) {
     const weight = ref(props.set.weight);
-    const reps = ref(props.set.reps);
+    const reps = ref(props.set.reps || 8);   // a set logged with 0 reps before the limit
     // A set logged without a rating stays without one unless the wheel is touched
     const rated = ref(props.set.rpe > 0);
     const rpe = ref(rated.value ? props.set.rpe : 7);
@@ -408,9 +408,9 @@ export const SetEditor = {
       <div class="entry entry--edit" role="dialog" aria-modal="true" :aria-label="title">
         <p class="label entry-title">{{ title }}</p>
         <div class="entry-body">
-          <ValueWheel v-model="reps" label="Reps" :step="1" :max="100" :major="5" :px="40" tune="reps" />
+          <ValueWheel v-model="reps" label="Reps" :step="1" :min="1" :max="100" :major="5" :px="40" tune="reps" />
           <ValueWheel v-model="weight" :label="weight ? 'Weight · kg' : 'Bodyweight'" :step="1.25" :grain="0.05" :max="500" :major="5" :coast="16" tune="weight" />
-          <ValueWheel v-if="rpeOn" :unset="!rated" @touch="rated = true" v-model="rpe" label="RPE" :step="0.5" :grain="0.5" :max="10" :major="1" :px="34" tune="rpe" />
+          <ValueWheel v-if="rpeOn" :unset="!rated" @touch="rated = true" v-model="rpe" label="RPE" :step="0.5" :grain="0.5" :min="1" :max="10" :major="1" :px="34" tune="rpe" />
         </div>
         <div class="footer-bar-spacer" v-footer-space></div>
         <div class="footer-bar">

@@ -520,8 +520,8 @@ export const ActiveSessionView = {
       // Nothing to go by from earlier sessions: carry on from today's last real set
       const start = prevSet || (completedSets.value[exerciseId] || []).filter(s => !s.skipped).pop();
       drumMass.value = start?.weight ?? 0;
-      drumReps.value = start?.reps ?? 8;
-      drumRpe.value = start?.rpe ?? 7;
+      drumReps.value = start?.reps || 8;
+      drumRpe.value = start?.rpe || 7;
       prevSetData.value = prevSet;
     }
 
@@ -596,7 +596,7 @@ export const ActiveSessionView = {
 
       await loadDrumDefaults(curEx.value?.id, curSetNum.value);
       if (phase.value === 'data-entry' && savedEntry) {
-        drumMass.value = savedEntry.weight; drumReps.value = savedEntry.reps; drumRpe.value = savedEntry.rpe;
+        drumMass.value = savedEntry.weight; drumReps.value = savedEntry.reps || 8; drumRpe.value = savedEntry.rpe || 7;
       }
       startTimers();
     });
@@ -975,9 +975,9 @@ export const ActiveSessionView = {
         <i v-for="(st, si) in progressGroups[exIdx]?.sets" :key="si" :class="st"></i>
       </div>
       <div class="entry-body">
-        <ValueWheel v-model="drumReps" label="Reps" :step="1" :max="100" :major="5" :px="40" tune="reps" />
+        <ValueWheel v-model="drumReps" label="Reps" :step="1" :min="1" :max="100" :major="5" :px="40" tune="reps" />
         <ValueWheel v-model="drumMass" :label="drumMass ? 'Weight · kg' : 'Bodyweight'" :step="1.25" :grain="0.05" :max="500" :major="5" :coast="16" tune="weight" />
-        <ValueWheel v-if="rpeOn" v-model="drumRpe" label="RPE" :step="0.5" :grain="0.5" :max="10" :major="1" :px="34" tune="rpe" />
+        <ValueWheel v-if="rpeOn" v-model="drumRpe" label="RPE" :step="0.5" :grain="0.5" :min="1" :max="10" :major="1" :px="34" tune="rpe" />
         <p v-if="prevSetData" class="entry-last">Last time <b>{{ fmtLoad(prevSetData.reps, prevSetData.weight) }}</b><template v-if="hasRpe(prevSetData)"> RPE {{ prevSetData.rpe }}</template></p>
         <p v-else class="entry-last">No previous data</p>
       </div>

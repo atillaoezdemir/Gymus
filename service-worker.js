@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gym-v0.8.122';
+const CACHE_NAME = 'gym-v0.8.123';
 
 const ASSET_URLS = [
   'index.html',
