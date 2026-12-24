@@ -24,7 +24,7 @@
   </script>
   <title>Gymus</title>
   <link rel="icon"
-    href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' rx='5' fill='%23DDD1BF'/><g fill='%23394147'><rect x='2.5' y='7' width='5' height='10' rx='1.6'/><rect x='16.5' y='7' width='5' height='10' rx='1.6'/><rect x='7' y='10.6' width='10' height='2.8'/></g></svg>">
+    href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1024 1024'><rect width='1024' height='1024' rx='210' fill='%23DDD1BF'/><path fill='%23394147' d='M185 397L208 361Q214 352 226 352H330Q342 352 349 361L372 397V457Q374 478 396 477Q512 458 628 477Q650 478 652 457V397L675 361Q682 352 694 352H798Q810 352 816 361L839 397V627L816 663Q810 672 798 672H694Q682 672 675 663L652 627V567Q650 546 628 547Q512 566 396 547Q374 546 372 567V627L349 663Q342 672 330 672H226Q214 672 208 663L185 627Z'/></svg>">
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -3014,7 +3014,7 @@
   <div>
     <!-- ── Loading ── -->
     <div v-if="loading" style="display:flex;align-items:center;justify-content:center;min-height:100svh;flex-direction:column;gap:16px;">
-      <svg class="brand-mark" width="72" height="36" viewBox="2 6 20 12" fill="currentColor" aria-hidden="true"><rect x="2.5" y="7" width="5" height="10" rx="1.6"/><rect x="16.5" y="7" width="5" height="10" rx="1.6"/><rect x="7" y="10.6" width="10" height="2.8"/></svg>
+      <svg class="brand-mark" width="72" height="36" viewBox="185 352 654 320" fill="currentColor" aria-hidden="true"><path d="M185 397L208 361Q214 352 226 352H330Q342 352 349 361L372 397V457Q374 478 396 477Q512 458 628 477Q650 478 652 457V397L675 361Q682 352 694 352H798Q810 352 816 361L839 397V627L816 663Q810 672 798 672H694Q682 672 675 663L652 627V567Q650 546 628 547Q512 566 396 547Q374 546 372 567V627L349 663Q342 672 330 672H226Q214 672 208 663L185 627Z"/></svg>
       <p style="font-size:18px; font-weight:600; color:var(--text-secondary);">Loading Gymus…</p>
     </div>
 
@@ -3024,7 +3024,7 @@
           <div class="menu-logo app-logo">Gym<span>us</span></div>
           <nav class="menu-items">
             <button :class="['menu-item', view==='session'   ? 'active':'']" @click="navigate('session')">
-              <svg class="menu-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="7" width="5" height="10" rx="1.6" fill="currentColor"/><rect x="16.5" y="7" width="5" height="10" rx="1.6" fill="currentColor"/><path d="M7.5 12h9" stroke-width="2.6"/></svg> Session
+              <svg class="menu-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 7.5v9M18 7.5v9" stroke-width="3.2"/><path d="M2.5 9.5v5M21.5 9.5v5" stroke-width="2.4"/><path d="M6 12h12"/></svg> Session
             </button>
             <button :class="['menu-item', view==='setup'     ? 'active':'']" @click="navigate('setup')">
               <svg class="menu-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2.5"/><path d="M9 9h6M9 13h6M9 17h3.5"/></svg> Programme

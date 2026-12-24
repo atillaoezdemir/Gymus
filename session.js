@@ -165,7 +165,7 @@ export const NoProgramView = {
   template: `
     <div class="main-content" style="display:flex; flex-direction:column; justify-content:center; min-height:60vh;">
       <div class="card" style="text-align:center; padding:40px 28px;">
-        <div style="margin-bottom:24px;"><svg class="brand-mark" width="96" height="48" viewBox="2 6 20 12" fill="currentColor" aria-hidden="true"><rect x="2.5" y="7" width="5" height="10" rx="1.6"/><rect x="16.5" y="7" width="5" height="10" rx="1.6"/><rect x="7" y="10.6" width="10" height="2.8"/></svg></div>
+        <div style="margin-bottom:24px;"><svg class="brand-mark" width="96" height="48" viewBox="185 352 654 320" fill="currentColor" aria-hidden="true"><path d="M185 397L208 361Q214 352 226 352H330Q342 352 349 361L372 397V457Q374 478 396 477Q512 458 628 477Q650 478 652 457V397L675 361Q682 352 694 352H798Q810 352 816 361L839 397V627L816 663Q810 672 798 672H694Q682 672 675 663L652 627V567Q650 546 628 547Q512 566 396 547Q374 546 372 567V627L349 663Q342 672 330 672H226Q214 672 208 663L185 627Z"/></svg></div>
         <h2 style="font-size:26px; font-weight:800; letter-spacing:-0.5px; margin-bottom:8px;">Still on the couch?</h2>
         <p style="font-size:16px; color:var(--text-secondary); margin-bottom:28px;">
           You don't have a programme yet.<br>Set one up and get to work.
