@@ -16,7 +16,7 @@ import {
 } from './social.js';
 import { publishProfile, stopSharing } from './share.js';
 import { LIFTS } from './social-rules.js';
-import { useSocial, useNameGate, NameGate, statusNote } from './social-ui.js';
+import { useSocial, useNameGate, NameGate, StatusNote } from './social-ui.js';
 
 const { ref, computed, onMounted } = Vue;
 
@@ -29,7 +29,7 @@ const SORTS = [
 ];
 
 export const LeaderboardView = {
-  components: { NameGate },
+  components: { NameGate, StatusNote },
   setup() {
     const { pending, withName, nameSaved, nameCancelled } = useNameGate();
     const { social, canUse, signIn, onError } = useSocial();
@@ -129,7 +129,7 @@ export const LeaderboardView = {
     onMounted(load);
 
     return {
-      pending, withName, nameSaved, nameCancelled, social, canUse, signIn, loading, busy, error, rows, mine, weekLabel, confirmingLeave,
+      pending, withName, nameSaved, nameCancelled, load, social, canUse, signIn, loading, busy, error, rows, mine, weekLabel, confirmingLeave,
       join, leave, formatMinutes, initials, avatarStyle,
       SORTS, LIFTS, sortId, sort, ranked, online, liveText, profile, openProfile, closeProfile, setShare,
     };
@@ -169,15 +169,15 @@ export const LeaderboardView = {
       <template v-else>
       <p class="section-title">Leaderboard</p>
       <p class="text-sm text-secondary mb-4" style="line-height:1.45;">{{ LIFTS.some(l => l.id === sortId) ? 'Estimated one-rep max from the last 12 weeks.' : 'This week, ' + weekLabel + '.' }}</p>
-      ${statusNote("Can't connect right now. Try again later.")}
+      <StatusNote what="see the leaderboard" @retry="load" />
 
-      <div v-if="canUse(social.status) && social.status !== 'local' && !social.joined && !loading" class="card mb-4">
+      <div v-if="social.status === 'server' && !social.joined && !loading" class="card mb-4">
         <p class="card-title">Join the leaderboard</p>
         <p class="text-sm text-secondary mb-4" style="line-height:1.5;">Others see your name, training time and workouts this week.</p>
         <button class="btn btn-accent" :disabled="busy" @click="withName(join)">Join</button>
       </div>
 
-      <div v-if="social.joined && online && !social.sharing && !loading" class="card mb-4">
+      <div v-if="social.joined && social.status === 'server' && !social.sharing && !loading" class="card mb-4">
         <p class="card-title">Share your profile</p>
         <p class="text-sm text-secondary mb-4" style="line-height:1.5;">
           Members also see your programme, sets, estimated maxes and live progress. Never your log, check-ins, notes or body data.
@@ -207,7 +207,7 @@ export const LeaderboardView = {
         </component>
       </div>
 
-      <div v-if="social.joined && canUse(social.status)" class="mt-6" style="text-align:center;">
+      <div v-if="social.joined && social.status === 'server'" class="mt-6" style="text-align:center;">
         <button v-if="social.sharing && online" class="text-link text-link--quiet text-sm mb-3" :disabled="busy" @click="setShare(false)">Stop sharing my profile</button>
         <button class="text-link text-link--quiet text-sm" :class="{ 'text-danger': confirmingLeave }" :disabled="busy" @click="leave">
           {{ confirmingLeave ? 'Tap again to leave and remove your entry' : 'Leave the leaderboard' }}
