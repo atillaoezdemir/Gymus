@@ -9,6 +9,7 @@ import { estimate1rm } from './stats.js';
 import { db, getAllLogs, getAppState, getActiveProgram, putSessionLog } from './db.js';
 import { SetEditor } from './components.js';
 import { rpeOn, hasRpe } from './effort.js';
+import { checkinShown } from './checkins.js';
 import { syncSoon } from './sync.js';
 import {
   DAY_MS, fmtDate, fmtDay, fmtNum, FONT, ACCENT, ACCENT_DARK, TICK, TOP_LINE, CARD, SET_BAR, SET_BAR_HOVER,
@@ -508,20 +509,20 @@ export const AnalyticsView = {
       const rows = [
         // Check-in answers, one row each and in the order they're asked;
         // no composites until the groupings are designed
-        { label: 'Sleep', unit: 'h', decimals: 1, f: s => s.ev.sleepTime },
-        { label: 'Sleep quality', of10: true, decimals: 1, f: s => s.ev.sleepQuality },
-        { label: 'Recovery', of10: true, decimals: 1, f: s => s.ev.recovery },
-        { label: 'Joint pain', of10: true, decimals: 1, f: s => s.ev.jointPain },
-        { label: 'Stress', of10: true, decimals: 1, f: s => s.ev.preWorkoutStress },
-        { label: 'Motivation', of10: true, decimals: 1, f: s => s.ev.motivation },
-        { label: rpeOn.value ? 'Session RPE' : 'Session effort', of10: true, decimals: 1, f: s => s.ev.overallSessionRpe },
-        { label: 'Performance', of10: true, decimals: 1, f: s => s.ev.performance },
-        { label: 'Enjoyment', of10: true, decimals: 1, f: s => s.ev.sessionEnjoyment },
+        { label: 'Sleep', unit: 'h', decimals: 1, key: 'sleepTime', f: s => s.ev.sleepTime },
+        { label: 'Sleep quality', of10: true, decimals: 1, key: 'sleepQuality', f: s => s.ev.sleepQuality },
+        { label: 'Recovery', of10: true, decimals: 1, key: 'recovery', f: s => s.ev.recovery },
+        { label: 'Joint pain', of10: true, decimals: 1, key: 'jointPain', f: s => s.ev.jointPain },
+        { label: 'Stress', of10: true, decimals: 1, key: 'preWorkoutStress', f: s => s.ev.preWorkoutStress },
+        { label: 'Motivation', of10: true, decimals: 1, key: 'motivation', f: s => s.ev.motivation },
+        { label: rpeOn.value ? 'Session RPE' : 'Session effort', of10: true, decimals: 1, key: 'overallSessionRpe', f: s => s.ev.overallSessionRpe },
+        { label: 'Performance', of10: true, decimals: 1, key: 'performance', f: s => s.ev.performance },
+        { label: 'Enjoyment', of10: true, decimals: 1, key: 'sessionEnjoyment', f: s => s.ev.sessionEnjoyment },
         { label: 'Duration', unit: 'min', decimals: 0, f: s => s.minutes },
       ];
       const ok = v => v != null && !Number.isNaN(v);
       // Rows stay the same from month to month; a month without data shows a dash
-      return rows.filter(r => trained.value.some(s => ok(r.f(s)))).map(r => {
+      return rows.filter(r => checkinShown(r.key) && trained.value.some(s => ok(r.f(s)))).map(r => {
         const vals = cur.map(r.f).filter(ok);
         const pv = mean(prev.list.map(r.f).filter(ok));
         return { ...r, spark: spark(vals), value: vals.length ? fmtNum(mean(vals), r.decimals) : '–',

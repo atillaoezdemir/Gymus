@@ -10,6 +10,7 @@ import { DrumPicker, SetIndicator, useStopwatch, ValueWheel, SetEditor, vFooterS
 import { keepAwake } from './wake-lock.js';
 import { buzz } from './appearance.js';
 import { rpeOn, hasRpe } from './effort.js';
+import { checkins } from './checkins.js';
 import { reportLive } from './share.js';
 import { readRestReminder, primeSound, playRestSound } from './sound.js';
 
@@ -903,7 +904,7 @@ export const ActiveSessionView = {
     function startEval() {
       showEndOverlay.value = false;
       evalPhase.value = true;
-      showNotesStep.value = false;
+      showNotesStep.value = !checkins.after;   // questions off: straight to the notes
       clearInterval(phaseTimer); clearInterval(sessionTimer);
     }
     function afterDone(answers) { afterAnswers.value = answers; showNotesStep.value = true; }
@@ -943,7 +944,7 @@ export const ActiveSessionView = {
       sessionSecs, phaseSecs, fmtSecs, isWarmup,
       drumMass, drumReps, drumRpe, prevSetData, rpeOn, hasRpe,
       notes, onNoteInput, completedSets,
-      showEndOverlay, nothingLogged, leaveEmpty, showNotesStep, evalPhase, evalNotes, AFTER_QUESTIONS, afterDone,
+      showEndOverlay, checkins, nothingLogged, leaveEmpty, showNotesStep, evalPhase, evalNotes, AFTER_QUESTIONS, afterDone,
       onReady, onDone, onSkipSet, cancelExtraSet, extraSet, saveSet, backToSet, fmtLoad,
       pickerAnchor, pickerTop, picking, togglePicker, closePicker,
       goToExercise, askEndSession, startEval, saveAndFinish,
@@ -1114,7 +1115,7 @@ export const ActiveSessionView = {
           </template>
           <template v-else>
             <p style="font-size:20px; font-weight:700; text-align:center; margin-bottom:16px;">End session?</p>
-            <button class="btn btn-accent mb-3" @click="startEval">Yes, rate &amp; finish</button>
+            <button class="btn btn-accent mb-3" @click="startEval">{{ checkins.after ? 'Yes, rate &amp; finish' : 'Yes, finish' }}</button>
             <button class="btn btn-ghost"        @click="showEndOverlay=false">Keep going</button>
           </template>
         </div>
@@ -1134,7 +1135,7 @@ export const SummaryView = {
       <div>
         <p class="label">Session saved</p>
         <h2 class="sum-title">{{ summary.name }}</h2>
-        <p class="text-sm text-secondary">{{ summary.prevDate ? 'Compared with ' + summary.prevDate : 'The first one. Next time there is something to compare with.' }}</p>
+        <p class="text-sm text-secondary">{{ summary.prevDate ? 'Compared with ' + summary.prevDate : 'Nice start. Your next session will be compared with this one.' }}</p>
       </div>
       <div class="sum-facts">
         <div v-for="f in summary.facts" :key="f.label" class="card sum-fact">
@@ -1216,7 +1217,11 @@ export const SessionView = {
       await patchAppState(from);
       emit('refresh');
     }
-    function onStart() { dropUndo(); checking.value = true; }
+    function onStart() {
+      dropUndo();
+      if (checkins.before) checking.value = true;
+      else onChecked({});
+    }
 
     const summary = ref(null);       // shown once, right after saving
     function onSessionDone(result) { summary.value = result; active.value = false; preEval.value = null; emit('session-done'); }

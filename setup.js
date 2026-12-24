@@ -663,7 +663,9 @@ export const ConfigureCycleView = {
       } finally { saving.value = false; }
     }
 
-    return { pasteText, pasteError, copied, imported, copyPrompt, readPaste, step, sessionCount, sessions, curIdx, confirmCount, updateSession, nextSession, prevSession, deleteSession, deleteExercise, reviewList, sessionSort, saveProg, saving, reviewing, editSession, removed, undoRemove, saveMissing, plural, ICON_GRIP, ICON_GRIP_LG, ICON_X };
+    const pasteInfo = ref(false);
+
+    return { pasteInfo, ICON_INFO, pasteText, pasteError, copied, imported, copyPrompt, readPaste, step, sessionCount, sessions, curIdx, confirmCount, updateSession, nextSession, prevSession, deleteSession, deleteExercise, reviewList, sessionSort, saveProg, saving, reviewing, editSession, removed, undoRemove, saveMissing, plural, ICON_GRIP, ICON_GRIP_LG, ICON_X };
   },
   template: `
     <div>
@@ -678,7 +680,15 @@ export const ConfigureCycleView = {
             </p>
           </div>
           <button class="btn btn-primary mt-4" @click="confirmCount">Confirm</button>
-          <button class="text-action mt-4" style="color:var(--accent-dark);" @click="step='paste'">Have a programme as text? Paste it</button>
+          <div class="link-row mt-2">
+            <button class="text-link" @click="step='paste'">Have a programme as text? Paste it</button>
+            <button class="info-btn" :aria-expanded="pasteInfo" aria-label="What is a programme as text?" @click="pasteInfo=!pasteInfo">
+              <span v-html="ICON_INFO"></span>
+            </button>
+          </div>
+          <p v-if="pasteInfo" class="info-note">
+            A plan written out in words, for example by an AI assistant or in your notes, with one exercise per line like "Bench Press 4x8". Gymus reads the sessions, exercises and set counts, and you check them before saving.
+          </p>
           <RestoreBackup v-if="!hasProgram" variant="link" />
           <SyncInvite v-if="!hasProgram" />
         </div>

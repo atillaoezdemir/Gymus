@@ -111,7 +111,7 @@ export const EventsView = {
 
       <p v-if="error" class="text-sm text-danger mb-4">{{ error }}</p>
       <p v-if="loading" class="text-sm text-secondary">Loading…</p>
-      <p v-else-if="!events.length && social.status === 'server'" class="text-sm text-secondary">No upcoming events.</p>
+      <p v-else-if="!error && !events.length && social.status === 'server'" class="text-sm text-secondary">No upcoming events.</p>
 
       <article v-for="ev in (social.status === 'local' ? [] : events)" :key="ev.id" class="card social-card">
         <div class="social-head">

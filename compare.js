@@ -6,6 +6,7 @@
 
 import { db } from './db.js';
 import { rpeOn } from './effort.js';
+import { checkinShown } from './checkins.js';
 import { PARTS, FIELDS, PROFILE, bodyFat } from './body.js';
 import { weekStartDate, estimate1rm } from './stats.js';
 import {
@@ -50,7 +51,7 @@ function buildMetrics(sessions, measurements) {
   for (const s of sessions) {
     const day = dayKey(s.date);
     for (const [k, label, unit = '', dec = 0] of CHECKIN)
-      add('Check-in', k, k === 'overallSessionRpe' && !rpeOn.value ? 'Session effort' : label, unit, dec, day, s.ev[k]);
+      if (checkinShown(k)) add('Check-in', k, k === 'overallSessionRpe' && !rpeOn.value ? 'Session effort' : label, unit, dec, day, s.ev[k]);
     for (const [k, label, unit = '', dec = 0] of SESSION)
       if (k !== 'avgRpe' || rpeOn.value) add('Session', k, label, unit, dec, day, s[k]);
     for (const el of s.exercises) {

@@ -102,7 +102,7 @@ export const MusicView = {
 
       <p v-if="error" class="text-sm text-danger mb-4">{{ error }}</p>
       <p v-if="loading" class="text-sm text-secondary">Loading…</p>
-      <p v-else-if="!posts.length && social.status === 'server'" class="text-sm text-secondary">No songs yet.</p>
+      <p v-else-if="!error && !posts.length && social.status === 'server'" class="text-sm text-secondary">No songs yet.</p>
 
       <article v-for="post in (social.status === 'local' ? [] : posts)" :key="post.id" class="card social-card">
         <div class="social-head">

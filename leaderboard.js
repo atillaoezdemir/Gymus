@@ -179,7 +179,7 @@ export const LeaderboardView = {
 
       <p v-if="error" class="text-sm text-danger mb-4">{{ error }}</p>
       <p v-if="loading" class="text-sm text-secondary">Loading…</p>
-      <p v-else-if="!rows.length && social.joined && social.status !== 'local'" class="text-sm text-secondary">Nobody on the board this week yet.</p>
+      <p v-else-if="!error && !rows.length && social.joined && social.status !== 'local'" class="text-sm text-secondary">Nobody on the board this week yet.</p>
 
       <div v-if="online && rows.length" class="board-sorts" role="group" aria-label="Order by">
         <button v-for="x in SORTS" :key="x.id" :class="{ active: sortId === x.id }" :aria-pressed="sortId === x.id" @click="sortId = x.id">{{ x.label }}</button>

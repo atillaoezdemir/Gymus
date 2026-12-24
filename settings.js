@@ -19,6 +19,7 @@ import { InviteView } from './invite-view.js';
 import { REST_CHOICES, readRestReminder, saveRestReminder, primeSound, playRestSound } from './sound.js';
 
 import { rpeOn, setRpeOn } from './effort.js';
+import { checkins, setCheckins } from './checkins.js';
 
 const { ref, computed, watch, onUnmounted } = Vue;
 
@@ -123,7 +124,7 @@ export const SettingsView = {
       PAGES, shownPages, setPageShown, busy, boardError, confirmingLeave, toggleSharing, leave,
       page, open, back, TITLES, sync, social,
       THEMES, accents: ACCENTS, appearance, accent, setTheme, setAccent,
-      rpeOn, setRpeOn, rpeInfo,
+      rpeOn, setRpeOn, rpeInfo, checkins, setCheckins,
       rest, restChoices, restLabel, setRest, toggleRest, trySound, soundFailed,
       name, nameNote, nameFailed, onNameInput, onNameBlur, LIMITS,
     };
@@ -166,13 +167,26 @@ export const SettingsView = {
                 <span :class="['switch', rpeOn && 'on']" aria-hidden="true"></span>
               </button>
             </div>
-            <p v-if="rpeInfo" class="body-how">How hard a set felt, from 0 to 10. 10: not one more rep. 8: about 2 more. 6: about 4 more. Turn it off to log only weight and reps; earlier ratings are kept.</p>
+            <p v-if="rpeInfo" class="body-how">How hard a set felt, from 1 to 10. 10: not one more rep. 8: about 2 more. 6: about 4 more. Turn it off to log only weight and reps; earlier ratings are kept.</p>
+            <div class="pref-row pref-row--static">
+              <span class="pref-name">Questions before a session</span>
+              <button type="button" class="pref-switch" role="switch" :aria-checked="checkins.before" aria-label="Questions before a session" @click="setCheckins('before', !checkins.before)">
+                <span :class="['switch', checkins.before && 'on']" aria-hidden="true"></span>
+              </button>
+            </div>
+            <div class="pref-row pref-row--static">
+              <span class="pref-name">Questions after a session</span>
+              <button type="button" class="pref-switch" role="switch" :aria-checked="checkins.after" aria-label="Questions after a session" @click="setCheckins('after', !checkins.after)">
+                <span :class="['switch', checkins.after && 'on']" aria-hidden="true"></span>
+              </button>
+            </div>
             <button class="pref-row" @click="open('rest')">
               <span class="pref-name">Rest reminder</span>
               <span class="pref-value">{{ rest ? restLabel(rest) : 'Off' }}</span>
               <svg class="pref-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
             </button>
           </div>
+          <p class="pref-foot">Questions turned off are not asked and their figures are hidden in Progress. Earlier answers are kept.</p>
         </section>
 
         <section class="pref-group">
