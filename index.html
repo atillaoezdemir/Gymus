@@ -1093,6 +1093,8 @@
       box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.5);
       background: rgba(0, 0, 0, 0.5);
     }
+    .avatar.board-blank { background: var(--bg-card-alt); }
+    .board-hidden { display: block; width: 7.5em; height: 10px; margin: 4px 0; border-radius: 5px; background: var(--bg-card-alt); }
     .name-gate-card { width: 100%; max-width: 360px; margin: 0; }
 
     /* ── Note area ── */
@@ -2907,6 +2909,7 @@
     import { MusicView } from './music.js';
     import { EventsView } from './events.js';
     import { LeaderboardView } from './leaderboard.js';
+    import { PAGES, shownPages } from './pages.js';
     import { readDisplayName, publishLeaderboardRow, takeReturn, refreshMe, social } from './social.js';
     import { weeklyTrainingStats } from './stats.js';
     import { publishProfile } from './share.js';
@@ -3090,7 +3093,9 @@
 
         const viewLabel = computed(() => ({ session: 'Session', setup: 'Programme', analytics: 'Progress', body: 'Body', leaderboard: 'Leaderboard', events: 'Events', music: 'Music', settings: 'Settings' }[view.value]));
 
-        return { settingsPage, shellReady, view, menuOpen, drawerW, drawerX, drawerAnim, shellStyle, scrimStyle, onShellSettled, openMenu, closeMenu, toggleMenu, program, templates, appState, loading, navigate, onRefresh, onSessionDone, onSetupSaved, onGoSetup, viewLabel };
+        const firstPage = computed(() => PAGES.find(p => shownPages[p.id])?.id);
+
+        return { shownPages, firstPage, settingsPage, shellReady, view, menuOpen, drawerW, drawerX, drawerAnim, shellStyle, scrimStyle, onShellSettled, openMenu, closeMenu, toggleMenu, program, templates, appState, loading, navigate, onRefresh, onSessionDone, onSetupSaved, onGoSetup, viewLabel };
       },
       template: `
   <div>
@@ -3117,13 +3122,13 @@
             <button :class="['menu-item', view==='body' ? 'active':'']" @click="navigate('body')">
               <svg class="menu-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="8" rx="1.5"/><path d="M7 8v3M11 8v4M15 8v3"/></svg> Body
             </button>
-            <button :class="['menu-item', 'menu-item--group', view==='leaderboard' ? 'active':'']" @click="navigate('leaderboard')">
+            <button v-if="shownPages.leaderboard" :class="['menu-item', firstPage==='leaderboard' ? 'menu-item--group':'', view==='leaderboard' ? 'active':'']" @click="navigate('leaderboard')">
               <svg class="menu-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.5h10V9a5 5 0 0 1-10 0z"/><path d="M7 5.5H4V7a4 4 0 0 0 3.6 4M17 5.5h3V7a4 4 0 0 1-3.6 4"/><path d="M12 14v3.5M8 20.5h8l-1-3H9z"/></svg> Leaderboard
             </button>
-            <button :class="['menu-item', view==='events' ? 'active':'']" @click="navigate('events')">
+            <button v-if="shownPages.events" :class="['menu-item', firstPage==='events' ? 'menu-item--group':'', view==='events' ? 'active':'']" @click="navigate('events')">
               <svg class="menu-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="16" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg> Events
             </button>
-            <button :class="['menu-item', view==='music' ? 'active':'']" @click="navigate('music')">
+            <button v-if="shownPages.music" :class="['menu-item', firstPage==='music' ? 'menu-item--group':'', view==='music' ? 'active':'']" @click="navigate('music')">
               <svg class="menu-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg> Music
             </button>
           </nav>

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gym-v0.8.119';
+const CACHE_NAME = 'gym-v0.8.120';
 
 const ASSET_URLS = [
   'index.html',
@@ -25,6 +25,7 @@ const ASSET_URLS = [
   'sync-invite.js',
   'social-rules.js',
   'social-ui.js',
+  'pages.js',
   'wake-lock.js',
   'settings.js',
   'body.js',

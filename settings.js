@@ -9,7 +9,9 @@
 // is kept on the server when there is one, so every device of yours shows it.
 
 import { ACCENTS, readAppearance, setAppearance } from './appearance.js';
-import { social, refreshMe, saveDisplayName, LIMITS } from './social.js';
+import { social, refreshMe, saveDisplayName, leaveLeaderboard, LIMITS } from './social.js';
+import { publishProfile, stopSharing } from './share.js';
+import { PAGES, shownPages, setPageShown } from './pages.js';
 import { ImportExportView } from './setup.js';
 import { SyncView, DeleteDataView, PasskeyView } from './sync-view.js';
 import { sync } from './sync.js';
@@ -99,7 +101,26 @@ export const SettingsView = {
       : nameState.value || 'Shown on your songs, events and leaderboard entry.');
     const nameFailed = computed(() => !!nameState.value && !['saving', 'saved'].includes(nameState.value));
 
+    // What you take part in: sharing a profile, and the leaderboard itself
+    const busy = ref(false);
+    const boardError = ref('');
+    const confirmingLeave = ref(false);
+    async function change(fn) {
+      busy.value = true;
+      boardError.value = '';
+      try { await fn(); }
+      catch (err) { boardError.value = err?.offline ? 'No internet connection. Try again later.' : (err?.message || 'Something went wrong.'); }
+      finally { busy.value = false; }
+    }
+    const toggleSharing = () => change(() => social.sharing ? stopSharing() : publishProfile({ force: true }));
+    function leave() {
+      if (!confirmingLeave.value) { confirmingLeave.value = true; return; }
+      confirmingLeave.value = false;
+      change(leaveLeaderboard);
+    }
+
     return {
+      PAGES, shownPages, setPageShown, busy, boardError, confirmingLeave, toggleSharing, leave,
       page, open, back, TITLES, sync, social,
       THEMES, accents: ACCENTS, appearance, accent, setTheme, setAccent,
       rpeOn, setRpeOn, rpeInfo,
@@ -174,6 +195,30 @@ export const SettingsView = {
             </button>
           </div>
           <p :class="['pref-foot', nameFailed && 'text-danger']">{{ nameNote }}</p>
+        </section>
+
+        <section class="pref-group">
+          <p class="label pref-head">Pages in the menu</p>
+          <div class="pref-list">
+            <button v-for="p in PAGES" :key="p.id" class="pref-row" role="switch" :aria-checked="shownPages[p.id]" @click="setPageShown(p.id, !shownPages[p.id])">
+              <span class="pref-name">{{ p.label }}</span>
+              <span :class="['switch', shownPages[p.id] && 'on']" aria-hidden="true"></span>
+            </button>
+          </div>
+        </section>
+
+        <section v-if="social.joined && social.status && social.status !== 'local'" class="pref-group">
+          <p class="label pref-head">Leaderboard</p>
+          <div class="pref-list">
+            <button class="pref-row" role="switch" :aria-checked="social.sharing" :disabled="busy" @click="toggleSharing">
+              <span class="pref-name">Share my profile</span>
+              <span :class="['switch', social.sharing && 'on']" aria-hidden="true"></span>
+            </button>
+            <button class="pref-row" :disabled="busy" @click="leave">
+              <span :class="['pref-name', confirmingLeave && 'text-danger']">{{ confirmingLeave ? 'Tap again to leave' : 'Leave the leaderboard' }}</span>
+            </button>
+          </div>
+          <p :class="['pref-foot', boardError && 'text-danger']">{{ boardError || 'Your profile shows your programme, sets, estimated maxes and live progress to members.' }}</p>
         </section>
 
         <section class="pref-group">

@@ -369,7 +369,11 @@ async function handleApi(request, env, url) {
         || { userId: p.userId, displayName: p.displayName, weekStart: week, minutes: 0, workouts: 0 };
       rows.set(p.userId, { ...row, ...sharedRow(p, week) });
     }
-    return json({ rows: [...rows.values()] });
+    const list = [...rows.values()];
+    // Names, and who is training right now, are for members of the board
+    const joined = await db.prepare('SELECT board_joined FROM users WHERE id = ?').bind(me).first('board_joined');
+    if (joined) return json({ rows: list });
+    return json({ rows: list.map(({ userId, displayName, live, ...row }, i) => ({ ...row, userId: `hidden-${i}`, displayName: '' })) });
   }
   if (path === '/api/leaderboard' && method === 'PUT') {
     const { value, error } = validateLeaderboardRow(await body());
@@ -422,6 +426,10 @@ async function handleApi(request, env, url) {
     return json({ ok: true });
   }
   if ((m = path.match(/^\/api\/profile\/([\w-]+)$/)) && method === 'GET') {
+    // Profiles are shown in return for showing yours
+    if (m[1] !== me && !await db.prepare('SELECT 1 AS x FROM profiles WHERE user_id = ?').bind(me).first()) {
+      return fail(409, 'Share your profile to see other profiles.');
+    }
     const p = await db.prepare(
       `SELECT u.display_name AS displayName, p.week_start AS setsWeek, p.sets, p.bench, p.squat,
               p.deadlift, p.ohp, p.programme, p.live, p.live_at AS liveAt
