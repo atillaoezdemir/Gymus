@@ -84,6 +84,8 @@ function lines(series) {
   });
 }
 
+export { PARTS, FIELDS, PROFILE, bodyFat };
+
 export const BodyView = {
   setup() {
     const entries = ref(null);       // oldest first

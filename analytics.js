@@ -1,4 +1,4 @@
-// analytics.js — Progress (menu: "Progress"): Overview · Exercises · History
+// analytics.js — Progress (menu: "Progress"): Overview · Exercises · Compare · History
 //
 // Training is measured in working sets (the volume measure the research uses),
 // strength in estimated 1RM per exercise. Tonnage (sets × reps × kg) is left out
@@ -6,21 +6,15 @@
 // than about progress.
 
 import { db, getAllLogs, getAppState, getActiveProgram } from './db.js';
+import {
+  DAY_MS, fmtDate, fmtDay, fmtNum, FONT, ACCENT, ACCENT_DARK, TICK, TOP_LINE, CARD, SET_BAR, SET_BAR_HOVER,
+  refreshPalette, TOOLTIP, hoverLine, GAP_DAYS, dateAxis, valueAxis, dismissTips, THIS_YEAR, tickFont, GRID,
+} from './chart-kit.js';
+import { CompareView } from './compare.js';
 
 const { ref, computed, watch, onMounted, onUnmounted, nextTick } = Vue;
 
 // ── Formatting ────────────────────────────────────────────────────────────────
-const DAY_MS = 864e5;
-const THIS_YEAR = new Date().getFullYear();
-
-const fmtDate = d => new Date(d).toLocaleDateString('en-GB', {
-  day: 'numeric', month: 'short', ...(new Date(d).getFullYear() !== THIS_YEAR && { year: 'numeric' }) });
-const fmtDay = d => new Date(d).toLocaleDateString('en-GB', {
-  weekday: 'short', day: 'numeric', month: 'short', ...(new Date(d).getFullYear() !== THIS_YEAR && { year: 'numeric' }) });
-function fmtNum(v, decimals = 0) {
-  if (v == null || Number.isNaN(v)) return '–';
-  return Number(v).toLocaleString('en-GB', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
-}
 const fmtKg = w => w == null ? '–' : Number(w).toLocaleString('en-GB', { maximumFractionDigits: 2 });
 // Same as the session screens: reps first, no unit
 const fmtLoad = s => s.weight ? `${s.reps} × ${fmtKg(s.weight)}` : `${s.reps} reps`;
@@ -70,6 +64,7 @@ function summarize(log, nameById) {
   const performed = exercises.filter(el => el.work.length);
   const all = performed.flatMap(el => el.work);
   const ev = log.evaluation || {};
+  const restMs = mean(all.map(s => validRestMs(s.restDurationMs) ? s.restDurationMs : null));
   return {
     id: log.id,
     date: new Date(log.startedAt),
@@ -79,6 +74,7 @@ function summarize(log, nameById) {
     performedCount: performed.length,
     sets: all.length,
     avgRpe: mean(all.map(s => s.rpe)),
+    restSec: restMs == null ? null : restMs / 1000,
     minutes: sessionMinutes(log),
     warmupMin: validRestMs(log.warmupMs) ? Math.max(1, Math.round(log.warmupMs / 60000)) : null,
     ev,
@@ -102,111 +98,6 @@ function spark(vals, w = SPARK_W) {
   const pts = vals.map((v, i) => [p + i * (w - 2 * p) / (vals.length - 1), SPARK_H - p - (v - lo) / span * (SPARK_H - 2 * p)]);
   return { w, line: pts.map(q => q.map(n => n.toFixed(1)).join(',')).join(' '), end: pts[pts.length - 1] };
 }
-
-// ── Chart styling ─────────────────────────────────────────────────────────────
-const FONT = 'Inter, system-ui, sans-serif';
-// Colours follow the theme and accent (appearance.js): read from the CSS
-// tokens each time a chart config is built
-let ACCENT = '#7D9B76', ACCENT_DARK = '#5C7A54', GRID = '#F0EDE8', TICK = '#B5B0AA';
-let CARD = '#FFFFFF', TOP_LINE = '#8A847C', SET_BAR = ACCENT + '38', SET_BAR_HOVER = ACCENT + '66';
-function refreshPalette() {
-  const css = getComputedStyle(document.documentElement);
-  // Tokens are registered colours (index.html), so they come back as rgb();
-  // the charts append alpha as hex, so turn them into #rrggbb
-  const hex = c => {
-    const m = c.match(/^rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/);
-    return m ? '#' + m.slice(1, 4).map(n => (+n).toString(16).padStart(2, '0')).join('') : c;
-  };
-  const v = name => hex(css.getPropertyValue(name).trim());
-  ACCENT = v('--accent') || ACCENT;
-  ACCENT_DARK = v('--accent-dark') || ACCENT_DARK;
-  GRID = v('--border') || GRID;
-  TICK = v('--text-muted') || TICK;
-  TOP_LINE = v('--text-secondary') || TOP_LINE;
-  CARD = v('--bg-card') || CARD;
-  SET_BAR = ACCENT + '38';
-  SET_BAR_HOVER = ACCENT + '66';
-  tickFont.color = TICK;
-}
-const TOOLTIP = {
-  backgroundColor: 'rgba(44,42,39,0.96)',
-  titleColor: '#FAF9F6',
-  bodyColor: '#F3F1EC',
-  footerColor: '#B5B0AA',
-  titleFont: { size: 12, weight: '500', family: FONT },
-  bodyFont: { size: 15, weight: '700', family: FONT },
-  footerFont: { size: 12, weight: '400', family: FONT },
-  padding: 12,
-  cornerRadius: 10,
-  caretPadding: 10,
-  displayColors: false,
-  titleMarginBottom: 6,
-  footerMarginTop: 8,
-  footerSpacing: 3,
-};
-const tickFont = { color: TICK, font: { size: 11, family: FONT } };
-
-// Dashed guide under the hovered point so it's clear which session is read out
-const hoverLine = {
-  id: 'hoverLine',
-  afterDatasetsDraw(chart) {
-    const active = chart.tooltip?.getActiveElements?.();
-    if (!active?.length) return;
-    const { ctx, chartArea: { top, bottom } } = chart;
-    const x = active[0].element.x;
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(x, top);
-    ctx.lineTo(x, bottom);
-    ctx.lineWidth = 1;
-    ctx.setLineDash([4, 4]);
-    ctx.strokeStyle = TICK;
-    ctx.stroke();
-    ctx.restore();
-  }
-};
-
-// Breaks longer than this are drawn dashed and labelled
-const GAP_DAYS = 21;
-
-// Calendar-aligned ticks (days, weeks or month starts) for a ms range
-function dateTicks(min, max) {
-  const span = (max - min) / DAY_MS;
-  const out = [];
-  if (span > 75) {
-    const step = span > 400 ? 3 : span > 240 ? 2 : 1;
-    const d = new Date(min); d.setDate(1); d.setHours(0, 0, 0, 0);
-    for (d.setMonth(d.getMonth() + 1); d.getTime() <= max; d.setMonth(d.getMonth() + step)) out.push(d.getTime());
-  } else {
-    const step = span > 35 ? 14 : span > 12 ? 7 : span > 5 ? 2 : 1;
-    const d = new Date(min); d.setHours(0, 0, 0, 0);
-    if (step >= 7) while (d.getDay() !== 1) d.setDate(d.getDate() + 1);  // Mondays
-    else d.setDate(d.getDate() + 1);
-    for (; d.getTime() <= max; d.setDate(d.getDate() + step)) out.push(d.getTime());
-  }
-  return out;
-}
-
-// Linear x axis over timestamps, so time between sessions is to scale
-function dateAxis(xs) {
-  const lo = Math.min(...xs), hi = Math.max(...xs);
-  const pad = Math.max((hi - lo) * 0.04, 1.5 * DAY_MS);
-  const min = lo - pad, max = hi + pad, span = (max - min) / DAY_MS;
-  return {
-    type: 'linear', min, max,
-    grid: { display: false },
-    border: { display: false },
-    afterBuildTicks: axis => { axis.ticks = dateTicks(min, max).map(value => ({ value })); },
-    ticks: { ...tickFont, maxRotation: 0, autoSkip: false,
-             callback: v => span > 75 ? new Date(v).toLocaleDateString('en-GB', { month: 'short' }) : fmtDate(v) },
-  };
-}
-const valueAxis = (decimals, extra = {}) => ({
-  grid: { color: GRID },
-  border: { display: false },
-  ticks: { ...tickFont, maxTicksLimit: 4, callback: v => fmtNum(v, decimals) },
-  ...extra,
-});
 
 // Exercise progress: strength lines over a quiet strip of set counts
 function comboConfig({ points, bodyweight }) {
@@ -341,6 +232,7 @@ const BODYWEIGHT_METRICS = [
 const SECTIONS = [
   { key: 'overview',  label: 'Overview' },
   { key: 'exercises', label: 'Exercises' },
+  { key: 'compare',   label: 'Compare' },
   { key: 'history',   label: 'History' },
 ];
 const CYCLES_SHOWN = 12;
@@ -376,6 +268,7 @@ const vSwipe = {
 
 // ── View ──────────────────────────────────────────────────────────────────────
 export const AnalyticsView = {
+  components: { CompareView },
   directives: { swipe: vSwipe },
   // Programme sessions, in order: the exercise list is grouped by them
   props: { templates: { type: Array, default: () => [] } },
@@ -785,17 +678,9 @@ export const AnalyticsView = {
       }
       c.update('none');
     });
-    // A tapped chart keeps its tooltip until you tap somewhere else
-    function dismissTips(e) {
-      for (const c of Object.values(charts)) {
-        if (e.target === c.canvas || !c.tooltip?.getActiveElements?.().length) continue;
-        c.setActiveElements([]);
-        c.tooltip.setActiveElements([], { x: 0, y: 0 });
-        c.update('none');
-      }
-    }
-    onMounted(() => { load(); document.addEventListener('pointerdown', dismissTips, true); });
-    onUnmounted(() => { destroyCharts(); document.removeEventListener('pointerdown', dismissTips, true); });
+    const onTap = e => dismissTips(charts, e);
+    onMounted(() => { load(); document.addEventListener('pointerdown', onTap, true); });
+    onUnmounted(() => { destroyCharts(); document.removeEventListener('pointerdown', onTap, true); });
 
     return {
       loading, sessions, trained, section, SECTIONS, tabDir, onSectionEnter,
@@ -960,6 +845,9 @@ export const AnalyticsView = {
             </section>
           </div>
         </div>
+
+        <!-- ── COMPARE ──────────────────────────────────────────────────── -->
+        <CompareView v-else-if="section==='compare'" key="compare" :sessions="trained" />
 
         <!-- ── HISTORY ──────────────────────────────────────────────────── -->
         <div v-else key="history" class="an-stack">
