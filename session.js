@@ -9,6 +9,7 @@ import { SyncInvite } from './sync-invite.js';
 import { DrumPicker, SetIndicator, useStopwatch, ValueWheel, SetEditor, vFooterSpace } from './components.js';
 import { keepAwake } from './wake-lock.js';
 import { buzz } from './appearance.js';
+import { rpeOn, hasRpe } from './effort.js';
 import { reportLive } from './share.js';
 import { readRestReminder, primeSound, playRestSound } from './sound.js';
 
@@ -792,7 +793,7 @@ export const ActiveSessionView = {
       const start = !done.skipped ? done
         : row.last || curSets.value.filter(s => !s.skipped).pop() || { weight: 0, reps: 8, rpe: 7 };
       editing.value = { exId: ex.id, index: row.n - 1, title: ex.name + ' · Set ' + row.n,
-        set: { weight: start.weight, reps: start.reps, rpe: start.rpe } };
+        set: { weight: start.weight, reps: start.reps, rpe: done.skipped && !rpeOn.value ? null : start.rpe } };
     }
     async function saveEdit(values) {
       const { exId, index } = editing.value;
@@ -831,7 +832,7 @@ export const ActiveSessionView = {
         skipped: false,
         weight: drumMass.value,
         reps: drumReps.value,
-        rpe: drumRpe.value,
+        rpe: rpeOn.value ? drumRpe.value : null,
         setDurationMs: lastSetDurationMs,
         restDurationMs: 0
       });
@@ -940,7 +941,7 @@ export const ActiveSessionView = {
     return {
       phase, exIdx, showExList, exercises, curEx, curSets, curSetNum, totalSets, progressGroups, stepNodes, stepLines, setTrack, trackReady, ICON_TICK, ICON_CHEVRON_DOWN,
       sessionSecs, phaseSecs, fmtSecs, isWarmup,
-      drumMass, drumReps, drumRpe, prevSetData,
+      drumMass, drumReps, drumRpe, prevSetData, rpeOn, hasRpe,
       notes, onNoteInput, completedSets,
       showEndOverlay, nothingLogged, leaveEmpty, showNotesStep, evalPhase, evalNotes, AFTER_QUESTIONS, afterDone,
       onReady, onDone, onSkipSet, cancelExtraSet, extraSet, saveSet, backToSet, fmtLoad,
@@ -976,8 +977,8 @@ export const ActiveSessionView = {
       <div class="entry-body">
         <ValueWheel v-model="drumReps" label="Reps" :step="1" :max="100" :major="5" :px="40" tune="reps" />
         <ValueWheel v-model="drumMass" :label="drumMass ? 'Weight · kg' : 'Bodyweight'" :step="1.25" :grain="0.05" :max="500" :major="5" :coast="16" tune="weight" />
-        <ValueWheel v-model="drumRpe" label="RPE" :step="0.5" :grain="0.5" :max="10" :major="1" :px="34" tune="rpe" />
-        <p v-if="prevSetData" class="entry-last">Last time <b>{{ fmtLoad(prevSetData.reps, prevSetData.weight) }}</b> RPE {{ prevSetData.rpe }}</p>
+        <ValueWheel v-if="rpeOn" v-model="drumRpe" label="RPE" :step="0.5" :grain="0.5" :max="10" :major="1" :px="34" tune="rpe" />
+        <p v-if="prevSetData" class="entry-last">Last time <b>{{ fmtLoad(prevSetData.reps, prevSetData.weight) }}</b><template v-if="hasRpe(prevSetData)"> RPE {{ prevSetData.rpe }}</template></p>
         <p v-else class="entry-last">No previous data</p>
       </div>
 
@@ -1065,12 +1066,12 @@ export const ActiveSessionView = {
             :tabindex="r.today ? 0 : null" :aria-label="r.today ? 'Edit set ' + r.n : null" @click="openEdit(r)" @keydown.enter="openEdit(r)">
             <span class="set-table-num">{{ r.n }}</span>
             <span class="set-table-cell">
-              <template v-if="r.last">{{ fmtLoad(r.last.reps, r.last.weight) }}<small>RPE {{ r.last.rpe }}</small></template>
+              <template v-if="r.last">{{ fmtLoad(r.last.reps, r.last.weight) }}<small v-if="hasRpe(r.last)">RPE {{ r.last.rpe }}</small></template>
               <span v-else class="set-table-none">–</span>
             </span>
             <span class="set-table-cell set-table-today">
               <span v-if="r.today && r.today.skipped" class="set-table-none">Skipped</span>
-              <template v-else-if="r.today">{{ fmtLoad(r.today.reps, r.today.weight) }}<small>RPE {{ r.today.rpe }}</small></template>
+              <template v-else-if="r.today">{{ fmtLoad(r.today.reps, r.today.weight) }}<small v-if="hasRpe(r.today)">RPE {{ r.today.rpe }}</small></template>
             </span>
           </div>
           </div>

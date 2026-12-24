@@ -1,5 +1,7 @@
 // components.js — shared reusable components
 
+import { rpeOn } from './effort.js';
+
 const { ref, computed, watch, onMounted, onUnmounted } = Vue;
 
 // ── DrumPicker ────────────────────────────────────────────────────────────────
@@ -394,9 +396,12 @@ export const SetEditor = {
   setup(props, { emit }) {
     const weight = ref(props.set.weight);
     const reps = ref(props.set.reps);
-    const rpe = ref(props.set.rpe);
-    const save = () => emit('save', { weight: weight.value, reps: reps.value, rpe: rpe.value });
-    return { weight, reps, rpe, save };
+    // A set logged without a rating stays without one unless the wheel is touched
+    const rated = ref(props.set.rpe > 0);
+    const rpe = ref(rated.value ? props.set.rpe : 7);
+    const save = () => emit('save', { weight: weight.value, reps: reps.value,
+      rpe: !rated.value ? null : rpe.value });
+    return { weight, reps, rpe, rated, rpeOn, save };
   },
   template: `
     <Teleport to="body">
@@ -405,7 +410,7 @@ export const SetEditor = {
         <div class="entry-body">
           <ValueWheel v-model="reps" label="Reps" :step="1" :max="100" :major="5" :px="40" tune="reps" />
           <ValueWheel v-model="weight" :label="weight ? 'Weight · kg' : 'Bodyweight'" :step="1.25" :grain="0.05" :max="500" :major="5" :coast="16" tune="weight" />
-          <ValueWheel v-model="rpe" label="RPE" :step="0.5" :grain="0.5" :max="10" :major="1" :px="34" tune="rpe" />
+          <ValueWheel v-if="rpeOn" :unset="!rated" @touch="rated = true" v-model="rpe" label="RPE" :step="0.5" :grain="0.5" :max="10" :major="1" :px="34" tune="rpe" />
         </div>
         <div class="footer-bar-spacer" v-footer-space></div>
         <div class="footer-bar">

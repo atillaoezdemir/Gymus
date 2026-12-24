@@ -5,6 +5,7 @@
 // for days trained; body measurements only for days measured.
 
 import { db } from './db.js';
+import { rpeOn } from './effort.js';
 import { PARTS, FIELDS, PROFILE, bodyFat } from './body.js';
 import { weekStartDate, estimate1rm } from './stats.js';
 import {
@@ -48,8 +49,10 @@ function buildMetrics(sessions, measurements) {
   };
   for (const s of sessions) {
     const day = dayKey(s.date);
-    for (const [k, label, unit = '', dec = 0] of CHECKIN) add('Check-in', k, label, unit, dec, day, s.ev[k]);
-    for (const [k, label, unit = '', dec = 0] of SESSION) add('Session', k, label, unit, dec, day, s[k]);
+    for (const [k, label, unit = '', dec = 0] of CHECKIN)
+      add('Check-in', k, k === 'overallSessionRpe' && !rpeOn.value ? 'Session effort' : label, unit, dec, day, s.ev[k]);
+    for (const [k, label, unit = '', dec = 0] of SESSION)
+      if (k !== 'avgRpe' || rpeOn.value) add('Session', k, label, unit, dec, day, s[k]);
     for (const el of s.exercises) {
       if (!el.work.length) continue;
       const best = f => Math.max(0, ...el.work.map(f)) || null;

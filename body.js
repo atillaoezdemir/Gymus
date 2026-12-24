@@ -18,7 +18,7 @@ const PARTS = [
   { id: 'weight', label: 'Weight', unit: 'kg',
     how: 'Same scale each time, with little or no clothing. Twice a week.' },
   { id: 'neck', label: 'Neck',
-    how: 'Around the thickest part, at the Adam\'s apple. Every two months.' },
+    how: 'Around the thickest part, at the Adam\'s apple, relaxed. Every two months.' },
   { id: 'shoulders', label: 'Shoulders',
     how: 'Around the thickest part of the shoulders, across chest and upper back. Every two months.' },
   { id: 'chest', label: 'Chest',
@@ -26,7 +26,7 @@ const PARTS = [
   { id: 'arm', label: 'Arm', sides: true,
     how: 'Around the thickest part of the upper arm, in a classic biceps pose. Every two months.' },
   { id: 'waist', label: 'Waist',
-    how: 'At the navel, after breathing out all the air you can. Every two months.' },
+    how: 'At the navel, relaxed, after breathing out all the air you can. Every two months.' },
   { id: 'hips', label: 'Hips',
     how: 'Around the thickest part of the buttocks, feet together. Every two months.' },
   { id: 'thigh', label: 'Thigh', sides: true,
@@ -250,7 +250,8 @@ export const BodyView = {
           <ul class="body-rules">
             <li>In the morning, after the toilet, before eating or drinking.</li>
             <li>At least 48 hours after training, so pump and swelling are gone. Wait longer while a muscle is still sore.</li>
-            <li>Standing, with every muscle you can flexed, except the belly.</li>
+            <li>Standing, breathed out as far as you can.</li>
+            <li>Flex each muscle fully, except neck and waist: leave those relaxed.</li>
           </ul>
         </div>
         <p class="pref-foot mb-4">Fill in what you measured; the rest can stay empty. The grey numbers are your last ones.</p>

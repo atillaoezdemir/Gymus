@@ -8,6 +8,7 @@
 import { estimate1rm } from './stats.js';
 import { db, getAllLogs, getAppState, getActiveProgram, putSessionLog } from './db.js';
 import { SetEditor } from './components.js';
+import { rpeOn, hasRpe } from './effort.js';
 import { syncSoon } from './sync.js';
 import {
   DAY_MS, fmtDate, fmtDay, fmtNum, FONT, ACCENT, ACCENT_DARK, TICK, TOP_LINE, CARD, SET_BAR, SET_BAR_HOVER,
@@ -76,7 +77,7 @@ function summarize(log, nameById) {
     exercises,
     performedCount: performed.length,
     sets: all.length,
-    avgRpe: mean(all.map(s => s.rpe)),
+    avgRpe: mean(all.map(s => s.rpe || null)),
     restSec: restMs == null ? null : restMs / 1000,
     minutes: sessionMinutes(log),
     warmupMin: validRestMs(log.warmupMs) ? Math.max(1, Math.round(log.warmupMs / 60000)) : null,
@@ -167,7 +168,7 @@ function comboConfig({ points, bodyweight }) {
     plugins: [hoverLine],
   };
 }
-const fmtSetLine = (s, i) => `${i + 1}   ${fmtLoad(s)}  RPE ${s.rpe}`;
+const fmtSetLine = (s, i) => `${i + 1}   ${fmtLoad(s)}${hasRpe(s) ? '  RPE ' + s.rpe : ''}`;
 
 // Sets per cycle, the selected cycle drawn darker
 // Nothing picked: every bar in the accent. Picked: that bar dark, the rest faded.
@@ -224,12 +225,12 @@ function barConfig(cycles, sel, onPick) {
 const WEIGHTED_METRICS = [
   { key: 'top', label: 'Top weight', decimals: 1, value: p => bestOf(p.sets, s => s.weight || null) },
   { key: 'e1rm', label: 'Est. 1RM', decimals: 1, value: p => bestOf(p.sets, e1rm) },
-  { key: 'rpe', label: 'Avg RPE', decimals: 1, value: p => mean(p.sets.map(s => s.rpe)) },
+  { key: 'rpe', label: 'Avg RPE', decimals: 1, value: p => mean(p.sets.map(s => s.rpe || null)) },
 ];
 const BODYWEIGHT_METRICS = [
   { key: 'best', label: 'Best set', value: p => bestOf(p.sets, s => s.reps) },
   { key: 'reps', label: 'Total reps', value: p => sum(p.sets.map(s => s.reps)) },
-  { key: 'rpe', label: 'Avg RPE', decimals: 1, value: p => mean(p.sets.map(s => s.rpe)) },
+  { key: 'rpe', label: 'Avg RPE', decimals: 1, value: p => mean(p.sets.map(s => s.rpe || null)) },
 ];
 
 const SECTIONS = [
@@ -513,7 +514,7 @@ export const AnalyticsView = {
         { label: 'Joint pain', of10: true, decimals: 1, f: s => s.ev.jointPain },
         { label: 'Stress', of10: true, decimals: 1, f: s => s.ev.preWorkoutStress },
         { label: 'Motivation', of10: true, decimals: 1, f: s => s.ev.motivation },
-        { label: 'Session RPE', of10: true, decimals: 1, f: s => s.ev.overallSessionRpe },
+        { label: rpeOn.value ? 'Session RPE' : 'Session effort', of10: true, decimals: 1, f: s => s.ev.overallSessionRpe },
         { label: 'Performance', of10: true, decimals: 1, f: s => s.ev.performance },
         { label: 'Enjoyment', of10: true, decimals: 1, f: s => s.ev.sessionEnjoyment },
         { label: 'Duration', unit: 'min', decimals: 0, f: s => s.minutes },
@@ -641,7 +642,7 @@ export const AnalyticsView = {
       const start = st.skipped ? el.work[el.work.length - 1] || { weight: 0, reps: 8, rpe: 7 } : st;
       editing.value = { logId: s.id, exId: el.exerciseId, index,
         title: el.exerciseName + ' · Set ' + (st.setNumber || index + 1),
-        set: { weight: start.weight, reps: start.reps, rpe: start.rpe } };
+        set: { weight: start.weight, reps: start.reps, rpe: st.skipped && !rpeOn.value ? null : start.rpe } };
     }
     async function saveEdit(values) {
       const { logId, exId, index } = editing.value;
@@ -712,6 +713,7 @@ export const AnalyticsView = {
     onUnmounted(() => { destroyCharts(); document.removeEventListener('pointerdown', onTap, true); });
 
     return {
+      hasRpe,
       loading, sessions, trained, section, SECTIONS, tabDir, onSectionEnter,
       cycle, cycleSel, slideDir, swipeCycle, month, monthSel, monthDir, pickMonth, feel,
       calPages, calDrag, calAnim, calPager, calDown, calMove, calUp, calClickGuard, openDay,
@@ -868,7 +870,7 @@ export const AnalyticsView = {
                   <p class="an-sub">{{ p.session }}</p>
                 </div>
                 <div class="an-setlist">
-                  <span v-for="(s, j) in p.sets" :key="j">{{ fmtLoad(s) }}<em>RPE {{ s.rpe }}</em></span>
+                  <span v-for="(s, j) in p.sets" :key="j">{{ fmtLoad(s) }}<em v-if="hasRpe(s)">RPE {{ s.rpe }}</em></span>
                 </div>
               </div>
             </section>
@@ -903,7 +905,7 @@ export const AnalyticsView = {
                       :aria-label="'Edit ' + el.exerciseName + ' set ' + (st.setNumber || i + 1)" @click="openEdit(s, el, st, i)">
                       <span class="an-set-num">{{ st.setNumber || i + 1 }}</span>
                       <span class="an-set-main">{{ st.skipped ? 'Skipped' : fmtLoad(st) }}</span>
-                      <span v-if="!st.skipped" class="an-set-rpe">RPE {{ st.rpe }}</span>
+                      <span v-if="!st.skipped" class="an-set-rpe">{{ hasRpe(st) ? 'RPE ' + st.rpe : '' }}</span>
                       <span class="an-chev" v-html="ICON_CHEVRON"></span>
                     </button>
                     <p v-if="el.note" class="an-note">“{{ el.note }}”</p>

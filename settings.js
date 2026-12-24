@@ -16,6 +16,8 @@ import { sync } from './sync.js';
 import { InviteView } from './invite-view.js';
 import { REST_CHOICES, readRestReminder, saveRestReminder, primeSound, playRestSound } from './sound.js';
 
+import { rpeOn, setRpeOn } from './effort.js';
+
 const { ref, computed, watch, onUnmounted } = Vue;
 
 const THEMES = [
@@ -45,6 +47,8 @@ export const SettingsView = {
     const setTheme = theme => { appearance.value = setAppearance({ theme }); };
     const setAccent = accent => { appearance.value = setAppearance({ accent }); };
     const accent = computed(() => ACCENTS.find(a => a.id === appearance.value.accent) || ACCENTS[0]);
+
+    const rpeInfo = ref(false);
 
     // Rest reminder: a switch, and the lengths only while it is on
     const rest = ref(readRestReminder());
@@ -98,6 +102,7 @@ export const SettingsView = {
     return {
       page, open, back, TITLES, sync, social,
       THEMES, accents: ACCENTS, appearance, accent, setTheme, setAccent,
+      rpeOn, setRpeOn, rpeInfo,
       rest, restChoices, restLabel, setRest, toggleRest, trySound, soundFailed,
       name, nameNote, nameFailed, onNameInput, onNameBlur, LIMITS,
     };
@@ -130,6 +135,17 @@ export const SettingsView = {
         <section class="pref-group">
           <p class="label pref-head">Workout</p>
           <div class="pref-list">
+            <div class="pref-row pref-row--static">
+              <span class="pref-name body-name">Effort rating (RPE)
+                <button type="button" class="body-info" :aria-expanded="rpeInfo" aria-label="What is RPE?" @click="rpeInfo = !rpeInfo">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v5.5"/><circle cx="12" cy="7.6" r="0.6" fill="currentColor"/></svg>
+                </button>
+              </span>
+              <button type="button" class="pref-switch" role="switch" :aria-checked="rpeOn" aria-label="Effort rating (RPE)" @click="setRpeOn(!rpeOn)">
+                <span :class="['switch', rpeOn && 'on']" aria-hidden="true"></span>
+              </button>
+            </div>
+            <p v-if="rpeInfo" class="body-how">How hard a set felt, from 0 to 10. 10: not one more rep. 8: about 2 more. 6: about 4 more. Turn it off to log only weight and reps; earlier ratings are kept.</p>
             <button class="pref-row" @click="open('rest')">
               <span class="pref-name">Rest reminder</span>
               <span class="pref-value">{{ rest ? restLabel(rest) : 'Off' }}</span>
