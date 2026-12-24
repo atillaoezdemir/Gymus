@@ -133,7 +133,7 @@ export const SettingsView = {
             <button class="pref-row" @click="open('rest')">
               <span class="pref-name">Rest reminder</span>
               <span class="pref-value">{{ rest ? restLabel(rest) : 'Off' }}</span>
-              <svg class="pref-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+              <svg class="pref-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
             </button>
           </div>
         </section>
@@ -149,12 +149,12 @@ export const SettingsView = {
             </label>
             <button v-if="social.status && social.status !== 'local'" class="pref-row" @click="open('passkey')">
               <span class="pref-name">Passkey</span>
-              <svg class="pref-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+              <svg class="pref-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
             </button>
             <button v-if="social.status && social.status !== 'local'" class="pref-row" @click="open('invite')">
               <span class="pref-name">Invite a friend</span>
               <span v-if="social.admin && social.invitesWaiting" class="pref-value">{{ social.invitesWaiting }} waiting</span>
-              <svg class="pref-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+              <svg class="pref-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
             </button>
           </div>
           <p :class="['pref-foot', nameFailed && 'text-danger']">{{ nameNote }}</p>
@@ -166,15 +166,15 @@ export const SettingsView = {
             <button class="pref-row" @click="open('sync')">
               <span class="pref-name">Sync</span>
               <span class="pref-value">{{ sync.on ? 'On' : 'Off' }}</span>
-              <svg class="pref-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+              <svg class="pref-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
             </button>
             <button class="pref-row" @click="open('backup')">
               <span class="pref-name">Backup &amp; restore</span>
-              <svg class="pref-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+              <svg class="pref-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
             </button>
             <button v-if="social.status && social.status !== 'local'" class="pref-row" @click="open('wipe')">
               <span class="pref-name">Delete server data</span>
-              <svg class="pref-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+              <svg class="pref-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
             </button>
           </div>
         </section>
@@ -183,7 +183,7 @@ export const SettingsView = {
       <!-- ── One setting ── -->
       <template v-else>
         <button class="pref-back" @click="back">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
           Settings
         </button>
         <p class="section-title">{{ TITLES[page] }}</p>

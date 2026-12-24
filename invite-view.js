@@ -82,7 +82,7 @@ export const InviteView = {
             <div v-for="i in mine" :key="i.id" class="pref-row pref-row--static">
               <span class="pref-name invite-mail">{{ i.email }}</span>
               <span class="pref-value">{{ STATUS[i.status] }}</span>
-              <button class="invite-remove" :disabled="busy" :aria-label="'Remove ' + i.email" @click="remove(i)">✕</button>
+              <button class="invite-remove" :disabled="busy" :aria-label="'Remove ' + i.email" @click="remove(i)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg></button>
             </div>
           </div>
           <template v-if="mine.some(i => i.status === 'added')">

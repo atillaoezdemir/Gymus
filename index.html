@@ -24,7 +24,7 @@
   </script>
   <title>Gymus</title>
   <link rel="icon"
-    href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏋️</text></svg>">
+    href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' rx='5' fill='%23DDD1BF'/><g fill='%23394147'><rect x='2.5' y='7' width='5' height='10' rx='1.6'/><rect x='16.5' y='7' width='5' height='10' rx='1.6'/><rect x='7' y='10.6' width='10' height='2.8'/></g></svg>">
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1841,6 +1841,7 @@
 
     .invite-mail { overflow-wrap: anywhere; min-width: 0; font-size: 15px; font-weight: 600; }
     .invite-remove { padding: 8px; background: none; border: 0; color: var(--text-muted); cursor: pointer; }
+    .brand-mark { display: block; margin: 0 auto; color: var(--text-primary); }
     .body-rules { padding-left: 18px; }
     .body-rules li + li { margin-top: 6px; }
     .body-name { display: flex; flex: 1; align-items: center; gap: 2px; }
@@ -3013,7 +3014,7 @@
   <div>
     <!-- ── Loading ── -->
     <div v-if="loading" style="display:flex;align-items:center;justify-content:center;min-height:100svh;flex-direction:column;gap:16px;">
-      <div style="font-size:40px;">🏋️</div>
+      <svg class="brand-mark" width="72" height="36" viewBox="2 6 20 12" fill="currentColor" aria-hidden="true"><rect x="2.5" y="7" width="5" height="10" rx="1.6"/><rect x="16.5" y="7" width="5" height="10" rx="1.6"/><rect x="7" y="10.6" width="10" height="2.8"/></svg>
       <p style="font-size:18px; font-weight:600; color:var(--text-secondary);">Loading Gymus…</p>
     </div>
 
@@ -3023,7 +3024,7 @@
           <div class="menu-logo app-logo">Gym<span>us</span></div>
           <nav class="menu-items">
             <button :class="['menu-item', view==='session'   ? 'active':'']" @click="navigate('session')">
-              <svg class="menu-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 5v14M17.5 5v14M3 8.5v7M21 8.5v7M6.5 12h11"/></svg> Session
+              <svg class="menu-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="7" width="5" height="10" rx="1.6" fill="currentColor"/><rect x="16.5" y="7" width="5" height="10" rx="1.6" fill="currentColor"/><path d="M7.5 12h9" stroke-width="2.6"/></svg> Session
             </button>
             <button :class="['menu-item', view==='setup'     ? 'active':'']" @click="navigate('setup')">
               <svg class="menu-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2.5"/><path d="M9 9h6M9 13h6M9 17h3.5"/></svg> Programme
@@ -3035,7 +3036,7 @@
               <svg class="menu-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="8" rx="1.5"/><path d="M7 8v3M11 8v4M15 8v3"/></svg> Body
             </button>
             <button :class="['menu-item', view==='leaderboard' ? 'active':'']" @click="navigate('leaderboard')">
-              <svg class="menu-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v6a5 5 0 0 1-10 0V4z"/><path d="M7 6H4a2 2 0 0 0 2 4h1M17 6h3a2 2 0 0 1-2 4h-1"/></svg> Leaderboard
+              <svg class="menu-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.5h10V9a5 5 0 0 1-10 0z"/><path d="M7 5.5H4V7a4 4 0 0 0 3.6 4M17 5.5h3V7a4 4 0 0 1-3.6 4"/><path d="M12 14v3.5M8 20.5h8l-1-3H9z"/></svg> Leaderboard
             </button>
             <button :class="['menu-item', view==='events' ? 'active':'']" @click="navigate('events')">
               <svg class="menu-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="16" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg> Events
@@ -3059,7 +3060,7 @@
       <header class="app-header">
         <div class="header-left">
           <button class="icon-btn header-menu" @click="toggleMenu" :aria-expanded="menuOpen" aria-label="Menu">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
               <line x1="3" y1="6"  x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
             </svg>
           </button>
