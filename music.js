@@ -7,13 +7,14 @@ import { initials, avatarStyle } from './appearance.js';
 import {
   LIMITS, peekMusicPosts, listMusicPosts, createMusicPost, deleteMusicPost, validateMusicPost,
 } from './social.js';
-import { useSocial, STATUS_NOTE, shortDate } from './social-ui.js';
+import { useSocial, useNameGate, NameGate, STATUS_NOTE, shortDate } from './social-ui.js';
 
 const { ref, computed, onMounted } = Vue;
 
 export const MusicView = {
-  emits: ['go-settings'],
+  components: { NameGate },
   setup() {
+    const { pending, withName, nameSaved, nameCancelled } = useNameGate();
     const { social, canUse, signIn, onError, canDelete } = useSocial();
     // The last list this phone saw, shown at once; the fresh one replaces it
     const cached = peekMusicPosts();
@@ -72,7 +73,7 @@ export const MusicView = {
     onMounted(load);
 
     return {
-      social, canUse, signIn, canDelete, loading, posts, busy, error, confirmingId, showForm,
+      pending, withName, nameSaved, nameCancelled, social, canUse, signIn, canDelete, loading, posts, busy, error, confirmingId, showForm,
       title, artist, link, note, canPost, LIMITS,
       share, remove, shortDate, initials, avatarStyle,
     };
@@ -83,8 +84,8 @@ export const MusicView = {
       <p class="text-sm text-secondary mb-4" style="line-height:1.45;">Songs to train to, with a word on why.</p>
       ${STATUS_NOTE}
 
-      <template v-if="social.displayName && canUse(social.status)">
-        <button v-if="!showForm" class="btn btn-outline mb-4" @click="showForm = true">Recommend a song</button>
+      <template v-if="canUse(social.status)">
+        <button v-if="!showForm" class="btn btn-outline mb-4" @click="withName(() => showForm = true)">Recommend a song</button>
         <div v-else class="card mb-4">
           <p class="card-title">Recommend a song</p>
           <input class="input mb-2" type="text" :maxlength="LIMITS.title" placeholder="Song title" v-model="title" :disabled="busy">
@@ -121,6 +122,7 @@ export const MusicView = {
           </span>
         </div>
       </article>
+      <NameGate v-if="pending" @saved="nameSaved" @cancel="nameCancelled" />
     </div>
   `,
 };

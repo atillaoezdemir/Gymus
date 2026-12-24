@@ -16,7 +16,7 @@ import {
 } from './social.js';
 import { publishProfile, stopSharing } from './share.js';
 import { LIFTS } from './social-rules.js';
-import { useSocial, STATUS_NOTE } from './social-ui.js';
+import { useSocial, useNameGate, NameGate, STATUS_NOTE } from './social-ui.js';
 
 const { ref, computed, onMounted } = Vue;
 
@@ -29,8 +29,9 @@ const SORTS = [
 ];
 
 export const LeaderboardView = {
-  emits: ['go-settings'],
+  components: { NameGate },
   setup() {
+    const { pending, withName, nameSaved, nameCancelled } = useNameGate();
     const { social, canUse, signIn, onError } = useSocial();
     const mine = ref({ weekStart: weekStartDate(), minutes: 0, workouts: 0 });
     // The last board this phone saw for this week, shown at once
@@ -128,7 +129,7 @@ export const LeaderboardView = {
     onMounted(load);
 
     return {
-      social, canUse, signIn, loading, busy, error, rows, mine, weekLabel, confirmingLeave,
+      pending, withName, nameSaved, nameCancelled, social, canUse, signIn, loading, busy, error, rows, mine, weekLabel, confirmingLeave,
       join, leave, formatMinutes, initials, avatarStyle,
       SORTS, LIFTS, sortId, sort, ranked, online, liveText, profile, openProfile, closeProfile, setShare,
     };
@@ -170,14 +171,14 @@ export const LeaderboardView = {
       <p class="text-sm text-secondary mb-4" style="line-height:1.45;">{{ LIFTS.some(l => l.id === sortId) ? 'Estimated one-rep max from the last 12 weeks.' : 'This week, ' + weekLabel + '.' }}</p>
       ${STATUS_NOTE}
 
-      <div v-if="social.displayName && canUse(social.status) && !social.joined && !loading" class="card mb-4">
+      <div v-if="canUse(social.status) && !social.joined && !loading" class="card mb-4">
         <p class="card-title">Join the leaderboard</p>
         <p class="text-sm text-secondary mb-4" style="line-height:1.5;">
           Others will see <b>your name, your training time this week and how many workouts</b> you did.
           Nothing else is shared unless you also turn on your profile. You can leave at any time.
         </p>
         <p class="text-sm mb-4">You so far: <b>{{ formatMinutes(mine.minutes) }}</b> in {{ mine.workouts }} workout{{ mine.workouts === 1 ? '' : 's' }}.</p>
-        <button class="btn btn-accent" :disabled="busy" @click="join">Join</button>
+        <button class="btn btn-accent" :disabled="busy" @click="withName(join)">Join</button>
       </div>
 
       <div v-if="social.joined && online && !social.sharing && !loading" class="card mb-4">
@@ -218,6 +219,7 @@ export const LeaderboardView = {
         </button>
       </div>
       </template>
+      <NameGate v-if="pending" @saved="nameSaved" @cancel="nameCancelled" />
     </div>
   `,
 };

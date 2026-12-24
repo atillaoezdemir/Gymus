@@ -7,6 +7,7 @@ import {
 } from './db.js';
 import { SyncInvite } from './sync-invite.js';
 import { DrumPicker, SetIndicator, useStopwatch, ValueWheel, SetEditor, vFooterSpace } from './components.js';
+import { keepAwake } from './wake-lock.js';
 import { buzz } from './appearance.js';
 import { reportLive } from './share.js';
 import { readRestReminder, primeSound, playRestSound } from './sound.js';
@@ -473,6 +474,7 @@ export const ActiveSessionView = {
       }
     }
     document.addEventListener('visibilitychange', onVisibility);
+    onUnmounted(keepAwake());
 
     onUnmounted(() => {
       clearInterval(sessionTimer); clearInterval(phaseTimer);

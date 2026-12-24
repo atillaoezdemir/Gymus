@@ -1077,6 +1077,19 @@
     .entry.entry--edit { z-index: 350; }
     .entry-title { text-align: center; }
 
+    /* Asking for a name: card near the top, clear of the keyboard */
+    .name-gate {
+      position: fixed;
+      inset: 0;
+      z-index: 360;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      padding: calc(env(safe-area-inset-top) + 14vh) var(--space-4) 0;
+      background: rgba(0, 0, 0, 0.5);
+    }
+    .name-gate-card { width: 100%; max-width: 360px; margin: 0; }
+
     /* ── Note area ── */
     .note-area {
       background: #FFFEF2;
@@ -2938,7 +2951,7 @@
 
         // Swipe right to open (anywhere that isn't itself a horizontal control),
         // swipe left on the menu or the pushed content to close
-        const NO_DRAWER = '.entry, .overlay-backdrop, .bottom-sheet, .vw-strip, .an-swipe, .an-cal-card, .picker-panel, input, textarea, select, [style*="touch-action"]';
+        const NO_DRAWER = '.name-gate, .entry, .overlay-backdrop, .bottom-sheet, .vw-strip, .an-swipe, .an-cal-card, .picker-panel, input, textarea, select, [style*="touch-action"]';
         let g = null, draggedAt = 0;
         // One gesture core fed by touch events on phones (iOS cancels pointer
         // events as soon as it considers scrolling, so a swipe from rest never
@@ -3160,9 +3173,9 @@
             :templates="templates"
           />
           <BodyView v-else-if="view==='body'" key="body" />
-          <LeaderboardView v-else-if="view==='leaderboard'" key="leaderboard" @go-settings="navigate('settings')" />
-          <EventsView v-else-if="view==='events'" key="events" @go-settings="navigate('settings')" />
-          <MusicView v-else-if="view==='music'" key="music" @go-settings="navigate('settings')" />
+          <LeaderboardView v-else-if="view==='leaderboard'" key="leaderboard" />
+          <EventsView v-else-if="view==='events'" key="events" />
+          <MusicView v-else-if="view==='music'" key="music" />
           <SettingsView v-else-if="view==='settings'" key="settings" :start-page="settingsPage" :active-template-id="appState?.activeSessionLog?.templateId ?? null" />
         </transition>
       </div>
