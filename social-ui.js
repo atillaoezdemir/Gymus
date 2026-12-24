@@ -14,10 +14,13 @@ export function useSocial() {
   return { social, canUse, signIn, onError, canDelete };
 }
 
-// Shown at the top of every shared view
-export const STATUS_NOTE = `
+// Shown at the top of every shared view. `unreachable` is the line for a phone
+// that has never got through to the others.
+export const STAYS_HERE = "You're offline. What you add stays on this phone.";
+
+export const statusNote = unreachable => `
   <p v-if="social.status === 'local'" class="local-note">
-    Not connected to a server: what you add here stays on this device.
+    ${unreachable}
   </p>
   <p v-else-if="social.status === 'offline'" class="local-note">
     You're offline. This is what the phone saw last.

@@ -16,7 +16,7 @@ import {
 } from './social.js';
 import { publishProfile, stopSharing } from './share.js';
 import { LIFTS } from './social-rules.js';
-import { useSocial, useNameGate, NameGate, STATUS_NOTE } from './social-ui.js';
+import { useSocial, useNameGate, NameGate, statusNote } from './social-ui.js';
 
 const { ref, computed, onMounted } = Vue;
 
@@ -169,9 +169,9 @@ export const LeaderboardView = {
       <template v-else>
       <p class="section-title">Leaderboard</p>
       <p class="text-sm text-secondary mb-4" style="line-height:1.45;">{{ LIFTS.some(l => l.id === sortId) ? 'Estimated one-rep max from the last 12 weeks.' : 'This week, ' + weekLabel + '.' }}</p>
-      ${STATUS_NOTE}
+      ${statusNote("Can't connect right now. Try again later.")}
 
-      <div v-if="canUse(social.status) && !social.joined && !loading" class="card mb-4">
+      <div v-if="canUse(social.status) && social.status !== 'local' && !social.joined && !loading" class="card mb-4">
         <p class="card-title">Join the leaderboard</p>
         <p class="text-sm text-secondary mb-4" style="line-height:1.5;">Others see your name, training time and workouts this week.</p>
         <button class="btn btn-accent" :disabled="busy" @click="withName(join)">Join</button>
@@ -187,13 +187,13 @@ export const LeaderboardView = {
 
       <p v-if="error" class="text-sm text-danger mb-4">{{ error }}</p>
       <p v-if="loading" class="text-sm text-secondary">Loading…</p>
-      <p v-else-if="!rows.length && social.status !== 'signed-out'" class="text-sm text-secondary">Nobody on the board this week yet.</p>
+      <p v-else-if="!rows.length && social.joined && social.status !== 'local'" class="text-sm text-secondary">Nobody on the board this week yet.</p>
 
       <div v-if="online && rows.length" class="board-sorts" role="group" aria-label="Order by">
         <button v-for="x in SORTS" :key="x.id" :class="{ active: sortId === x.id }" :aria-pressed="sortId === x.id" @click="sortId = x.id">{{ x.label }}</button>
       </div>
 
-      <div v-if="ranked.length" class="card board">
+      <div v-if="ranked.length && social.status !== 'local'" class="card board">
         <component :is="row.shared ? 'button' : 'div'" v-for="(row, i) in ranked" :key="row.userId"
           :class="['board-row', row.userId === social.userId && 'own']" @click="row.shared && openProfile(row)">
           <span :class="['board-rank', i === 0 && row.score && 'first']">{{ row.score == null ? '' : i + 1 }}</span>

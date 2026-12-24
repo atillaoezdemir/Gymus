@@ -5,7 +5,7 @@ import { initials, avatarStyle } from './appearance.js';
 import {
   LIMITS, peekEvents, listEvents, createEvent, deleteEvent, setRsvp, validateEvent,
 } from './social.js';
-import { useSocial, useNameGate, NameGate, STATUS_NOTE, shortDate } from './social-ui.js';
+import { useSocial, useNameGate, NameGate, statusNote, STAYS_HERE, shortDate } from './social-ui.js';
 
 const { ref, computed, onMounted } = Vue;
 
@@ -90,7 +90,7 @@ export const EventsView = {
     <div class="main-content">
       <p class="section-title">Events</p>
       <p class="text-sm text-secondary mb-4" style="line-height:1.45;">Plan a session together and see who's in.</p>
-      ${STATUS_NOTE}
+      ${statusNote(STAYS_HERE)}
 
       <template v-if="canUse(social.status)">
         <button v-if="!showForm" class="btn btn-outline mb-4" @click="withName(() => showForm = true)">New event</button>

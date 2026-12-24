@@ -7,7 +7,7 @@ import { initials, avatarStyle } from './appearance.js';
 import {
   LIMITS, peekMusicPosts, listMusicPosts, createMusicPost, deleteMusicPost, validateMusicPost,
 } from './social.js';
-import { useSocial, useNameGate, NameGate, STATUS_NOTE, shortDate } from './social-ui.js';
+import { useSocial, useNameGate, NameGate, statusNote, STAYS_HERE, shortDate } from './social-ui.js';
 
 const { ref, computed, onMounted } = Vue;
 
@@ -82,7 +82,7 @@ export const MusicView = {
     <div class="main-content">
       <p class="section-title">Music</p>
       <p class="text-sm text-secondary mb-4" style="line-height:1.45;">Songs to train to, with a word on why.</p>
-      ${STATUS_NOTE}
+      ${statusNote(STAYS_HERE)}
 
       <template v-if="canUse(social.status)">
         <button v-if="!showForm" class="btn btn-outline mb-4" @click="withName(() => showForm = true)">Recommend a song</button>
