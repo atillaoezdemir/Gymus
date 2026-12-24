@@ -5,7 +5,9 @@
 // on purpose: summed across different lifts it says more about which day it was
 // than about progress.
 
-import { db, getAllLogs, getAppState, getActiveProgram } from './db.js';
+import { db, getAllLogs, getAppState, getActiveProgram, putSessionLog } from './db.js';
+import { SetEditor } from './components.js';
+import { syncSoon } from './sync.js';
 import {
   DAY_MS, fmtDate, fmtDay, fmtNum, FONT, ACCENT, ACCENT_DARK, TICK, TOP_LINE, CARD, SET_BAR, SET_BAR_HOVER,
   refreshPalette, TOOLTIP, hoverLine, GAP_DAYS, dateAxis, valueAxis, dismissTips, THIS_YEAR, tickFont, GRID,
@@ -268,7 +270,7 @@ const vSwipe = {
 
 // ── View ──────────────────────────────────────────────────────────────────────
 export const AnalyticsView = {
-  components: { CompareView },
+  components: { CompareView, SetEditor },
   directives: { swipe: vSwipe },
   // Programme sessions, in order: the exercise list is grouped by them
   props: { templates: { type: Array, default: () => [] } },
@@ -628,8 +630,30 @@ export const AnalyticsView = {
     });
     function toggle(id) { expanded.value = expanded.value === id ? null : id; }
 
-    async function load() {
-      loading.value = true;
+    // Correcting a set from a past session
+    const editing = ref(null);       // { logId, exId, index, title, set }
+    function openEdit(s, el, st, index) {
+      const start = st.skipped ? el.work[el.work.length - 1] || { weight: 0, reps: 8, rpe: 7 } : st;
+      editing.value = { logId: s.id, exId: el.exerciseId, index,
+        title: el.exerciseName + ' · Set ' + (st.setNumber || index + 1),
+        set: { weight: start.weight, reps: start.reps, rpe: start.rpe } };
+    }
+    async function saveEdit(values) {
+      const { logId, exId, index } = editing.value;
+      editing.value = null;
+      const log = await db.sessionLogs.get(logId);
+      const el = log?.exerciseLogs.find(e => e.exerciseId === exId);
+      if (!el) return;
+      el.sets[index] = { ...el.sets[index], ...values, skipped: false };
+      if (el.performedOrder == null) el.performedOrder = log.exerciseLogs.filter(e => e.performedOrder != null).length;
+      await putSessionLog(log);
+      await load(true);
+      syncSoon();
+    }
+
+    // quiet: reload behind the page, which keeps its place
+    async function load(quiet = false) {
+      if (!quiet) loading.value = true;
       const [logs, templates, state, program] = await Promise.all([getAllLogs(), db.sessionTemplates.toArray(), getAppState(), getActiveProgram()]);
       const nameById = new Map(templates.map(t => [t.id, t.name]));
       curCycle.value = state?.currentCycleNumber ?? null;
@@ -687,7 +711,7 @@ export const AnalyticsView = {
       cycle, cycleSel, slideDir, swipeCycle, month, monthSel, monthDir, pickMonth, feel,
       calPages, calDrag, calAnim, calPager, calDown, calMove, calUp, calClickGuard, openDay,
       exercises, exerciseGroups, ex, exSets, records, recent, openExercise, closeExercise,
-      historyCycles, expanded, toggle,
+      historyCycles, expanded, toggle, editing, openEdit, saveEdit, fmtKg,
       fmtNum, fmtSigned, fmtDate, fmtDay, fmtLoad, plural, SPARK_W, SPARK_H, ICON_CHEVRON, ICON_BACK,
     };
   },
@@ -790,7 +814,7 @@ export const AnalyticsView = {
                   <polyline :points="e.spark.line" />
                   <circle :cx="e.spark.end[0]" :cy="e.spark.end[1]" r="2.5" />
                 </svg>
-                <p class="an-row-value">{{ e.lastValue == null ? '–' : fmtNum(e.lastValue, e.bodyweight || Number.isInteger(e.lastValue) ? 0 : 1) }}</p>
+                <p class="an-row-value">{{ fmtKg(e.lastValue) }}<span v-if="e.bodyweight && e.lastValue != null" class="an-unit">reps</span></p>
                 <span class="an-chev" v-html="ICON_CHEVRON"></span>
               </button>
             </section>
@@ -806,7 +830,7 @@ export const AnalyticsView = {
               <div class="an-stats">
                 <div>
                   <span class="label"><i class="an-key-line"></i>{{ ex.metric.label }}</span>
-                  <p class="an-stat">{{ ex.lastValue == null ? '–' : fmtNum(ex.lastValue, ex.bodyweight || Number.isInteger(ex.lastValue) ? 0 : 1) }}<span v-if="ex.bodyweight" class="an-unit">reps</span></p>
+                  <p class="an-stat">{{ fmtKg(ex.lastValue) }}<span v-if="ex.bodyweight" class="an-unit">reps</span></p>
                 </div>
                 <div v-if="!ex.bodyweight">
                   <span class="label"><i class="an-key-line an-key-line--top"></i>Est. 1RM</span>
@@ -870,11 +894,13 @@ export const AnalyticsView = {
                   <p v-if="s.warmupMin != null" class="an-facts"><span>Warm-up <b>{{ s.warmupMin }} min</b></span></p>
                   <div v-for="el in s.exercises" :key="el.exerciseId" class="an-hist-ex">
                     <p class="an-hist-name">{{ el.exerciseName }}</p>
-                    <div v-for="(st, i) in el.sets" :key="i" :class="['an-set', { skipped: st.skipped }]">
+                    <button v-for="(st, i) in el.sets" :key="i" type="button" :class="['an-set', { skipped: st.skipped }]"
+                      :aria-label="'Edit ' + el.exerciseName + ' set ' + (st.setNumber || i + 1)" @click="openEdit(s, el, st, i)">
                       <span class="an-set-num">{{ st.setNumber || i + 1 }}</span>
                       <span class="an-set-main">{{ st.skipped ? 'Skipped' : fmtLoad(st) }}</span>
                       <span v-if="!st.skipped" class="an-set-rpe">RPE {{ st.rpe }}</span>
-                    </div>
+                      <span class="an-chev" v-html="ICON_CHEVRON"></span>
+                    </button>
                     <p v-if="el.note" class="an-note">“{{ el.note }}”</p>
                   </div>
                   <p v-if="!s.exercises.length" class="an-sub">This session was ended before any set was logged.</p>
@@ -885,6 +911,7 @@ export const AnalyticsView = {
         </div>
         </Transition>
       </template>
+      <SetEditor v-if="editing" :title="editing.title" :set="editing.set" @save="saveEdit" @cancel="editing=null" />
     </div>
   `
 };

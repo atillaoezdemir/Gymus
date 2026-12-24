@@ -6,7 +6,7 @@ import {
   addSessionLog, putSessionLog
 } from './db.js';
 import { SyncInvite } from './sync-invite.js';
-import { DrumPicker, SetIndicator, useStopwatch, ValueWheel, vFooterSpace } from './components.js';
+import { DrumPicker, SetIndicator, useStopwatch, ValueWheel, SetEditor, vFooterSpace } from './components.js';
 import { buzz } from './appearance.js';
 import { reportLive } from './share.js';
 import { readRestReminder, primeSound, playRestSound } from './sound.js';
@@ -54,6 +54,47 @@ export const AFTER_QUESTIONS = [
   { key: 'performance', q: 'How did you perform compared to what you expected?', lo: 'Far worse', hi: 'Far better', first: 5 },
   { key: 'sessionEnjoyment', q: 'How much did you enjoy this session?', lo: LOW, hi: 'Very much', first: 5 },
 ];
+
+// The finished session beside the last time it was done: minutes, working sets,
+// and each exercise's top set against the last one that had it
+function buildSummary(log, earlier) {
+  const work = el => (el?.sets || []).filter(s => !s.skipped);
+  const count = l => (l.exerciseLogs || []).reduce((n, el) => n + work(el).length, 0);
+  const top = sets => sets.reduce((a, s) => s.weight > a.weight || (s.weight === a.weight && s.reps > a.reps) ? s : a);
+  const signed = (v, unit = '') => (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(parseFloat(v.toFixed(2))) + unit;
+  const prev = earlier[0] || null;
+  const rows = (log.exerciseLogs || []).filter(el => work(el).length).map(el => {
+    const now = top(work(el));
+    let before = null;
+    for (const l of earlier) {
+      const found = work((l.exerciseLogs || []).find(e => e.exerciseId === el.exerciseId));
+      if (found.length) { before = top(found); break; }
+    }
+    let delta = 'First time', up = false;
+    if (before) {
+      const kg = now.weight - before.weight, reps = now.reps - before.reps;
+      up = kg > 0 || (!kg && reps > 0);
+      delta = kg ? signed(kg, ' kg') : reps ? signed(reps, Math.abs(reps) === 1 ? ' rep' : ' reps') : 'Same';
+    }
+    return {
+      id: el.exerciseId, name: el.exerciseName, delta, up,
+      value: now.weight ? `${now.reps} × ${now.weight}` : `${now.reps} reps`,
+      before: before ? (before.weight ? `${before.reps} × ${before.weight}` : `${before.reps} reps`) : '',
+    };
+  });
+  const sets = count(log);
+  // A duration over four hours is a session that was left open, not training
+  const prevMin = prev?.totalDuration > 0 && prev.totalDuration <= 240 ? prev.totalDuration : null;
+  return {
+    name: log.sessionName,
+    prevDate: prev ? new Date(prev.startedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '',
+    facts: [
+      { label: 'Minutes', value: log.totalDuration, delta: prevMin == null ? '' : signed(log.totalDuration - prevMin), up: false },
+      { label: 'Sets', value: sets, delta: prev ? signed(sets - count(prev)) : '', up: !!prev && sets > count(prev) },
+    ],
+    rows,
+  };
+}
 
 // Last answer given to each question, newest session first
 async function lastAnswers(keys) {
@@ -185,11 +226,12 @@ export const PreSessionView = {
   directives: { footerSpace: vFooterSpace },
   setup(props) {
     const lastDate = ref(null);
-    onMounted(async () => {
-      if (!props.tpl?.id) return;   // guard: null template means DB is in bad state
-      const last = await getLastLogForTemplate(props.tpl.id);
+    // The card stays mounted while it moves on to another session (skip, finish)
+    watch(() => [props.tpl?.id, props.appState?.currentCycleNumber], async ([id]) => {
+      const last = id ? await getLastLogForTemplate(id) : null;   // no id: DB is in bad state
+      if (id !== props.tpl?.id) return;
       lastDate.value = last ? new Date(last.startedAt) : null;
-    });
+    }, { immediate: true });
     const lastDateStr = computed(() => {
       if (!lastDate.value) return 'First time';
       // Calendar days, not 24-hour blocks: last night counts as yesterday
@@ -236,7 +278,7 @@ export const PreSessionView = {
 export const ActiveSessionView = {
   props: { tpl: Object, appState: Object, preEval: Object },
   emits: ['session-done', 'leave'],
-  components: { DrumPicker, SetIndicator, ValueWheel, CheckIn },
+  components: { DrumPicker, SetIndicator, ValueWheel, CheckIn, SetEditor },
   directives: { footerSpace: vFooterSpace },
   setup(props, { emit }) {
     // ── Session-level state ────────────────────────────────────────────────────
@@ -686,13 +728,13 @@ export const ActiveSessionView = {
       buzz(10);
       primeSound();
       // Break between sets of the same exercise belongs to the previous set
-      const last = curSets.value[curSets.value.length - 1];
+      const last = [...curSets.value].reverse().find(s => !s.skipped);
       const restMs = Math.round(phaseSecs.value * 1000);
       breakStartedAt = phaseStart;
       if (isWarmup.value && sessionLog.value.warmupMs == null) sessionLog.value.warmupMs = restMs;
       phase.value = 'in-set';
       resetPhase();
-      if (last && !last.skipped && !last.restDurationMs) last.restDurationMs = restMs;
+      if (last && !last.restDurationMs) last.restDurationMs = restMs;
       await persist();
     }
 
@@ -705,26 +747,57 @@ export const ActiveSessionView = {
       await persist();
     }
 
+    // On the first set this is "Skip exercise": every planned set is skipped.
+    // Later it is "Skip set" and drops just the one that's up.
     async function onSkipSet() {
       if (extraSet.value) return;
-      const setNum = curSetNum.value + 1;
-      let restMs = Math.round(phaseSecs.value * 1000);
-      if (isWarmup.value && sessionLog.value.warmupMs == null) { sessionLog.value.warmupMs = restMs; restMs = 0; }
-      const setObj = {
-        setNumber: setNum, skipped: true, weight: 0, reps: 0, rpe: 0,
-        setDurationMs: 0, restDurationMs: restMs
-      };
-      // A skip ends the exercise: this set and every planned set after it are
-      // skipped (on the first set that's the whole exercise), so there is never
-      // a second skip within one exercise
       const ex = curEx.value;
+      const planned = ex.defaultSets || 3;
+      const setNum = curSetNum.value + 1;
+      const skippedSet = (n, restMs = 0) => ({
+        setNumber: n, skipped: true, weight: 0, reps: 0, rpe: 0, setDurationMs: 0, restDurationMs: restMs
+      });
       if (!completedSets.value[ex.id]) completedSets.value[ex.id] = [];
       const sets = completedSets.value[ex.id];
-      sets.push(setObj);
-      for (let n = setNum + 1; n <= (ex.defaultSets || 3); n++)
-        sets.push({ setNumber: n, skipped: true, weight: 0, reps: 0, rpe: 0, setDurationMs: 0, restDurationMs: 0 });
-      resetPhase();
-      await toNextExercise();
+      if (setNum === 1) {
+        let restMs = Math.round(phaseSecs.value * 1000);
+        if (isWarmup.value && sessionLog.value.warmupMs == null) { sessionLog.value.warmupMs = restMs; restMs = 0; }
+        sets.push(skippedSet(1, restMs));
+        for (let n = 2; n <= planned; n++) sets.push(skippedSet(n));
+        resetPhase();
+        await toNextExercise();
+        return;
+      }
+      // A rest already running carries on; a set that had started is dropped
+      if (phase.value === 'in-set') resetPhase();
+      sets.push(skippedSet(setNum));
+      if (setNum < planned) {
+        phase.value = 'break';
+        await loadDrumDefaults(ex.id, setNum);
+        await persist();
+      } else {
+        await toNextExercise();
+      }
+    }
+
+    // ── Correcting a logged set ────────────────────────────────────────────────
+    const editing = ref(null);       // { exId, index, title, set }
+    function openEdit(row) {
+      if (!row.today) return;
+      const ex = curEx.value, done = row.today;
+      // A skipped set starts from last time, so it only needs confirming
+      const start = !done.skipped ? done
+        : row.last || curSets.value.filter(s => !s.skipped).pop() || { weight: 0, reps: 8, rpe: 7 };
+      editing.value = { exId: ex.id, index: row.n - 1, title: ex.name + ' · Set ' + row.n,
+        set: { weight: start.weight, reps: start.reps, rpe: start.rpe } };
+    }
+    async function saveEdit(values) {
+      const { exId, index } = editing.value;
+      const sets = completedSets.value[exId];
+      sets[index] = { ...sets[index], ...values, skipped: false };
+      editing.value = null;
+      if (phase.value !== 'data-entry') await loadDrumDefaults(curEx.value.id, curSetNum.value);
+      await persist();
     }
 
     async function cancelExtraSet() {
@@ -858,7 +931,7 @@ export const ActiveSessionView = {
 
       await patchAppState({ activeSessionLog: null, currentSessionIndex: nextIdx, currentCycleNumber: nextCycle });
       reportLive(null);
-      emit('session-done');
+      emit('session-done', buildSummary(finalLog, prevLogs.value));
     }
 
     return {
@@ -870,7 +943,7 @@ export const ActiveSessionView = {
       onReady, onDone, onSkipSet, cancelExtraSet, extraSet, saveSet, backToSet, fmtLoad,
       pickerAnchor, pickerTop, picking, togglePicker, closePicker,
       goToExercise, askEndSession, startEval, saveAndFinish,
-      getPrevSetForExercise, setRows, setRowsEl,
+      getPrevSetForExercise, setRows, setRowsEl, editing, openEdit, saveEdit,
     };
   },
   template: `
@@ -985,7 +1058,8 @@ export const ActiveSessionView = {
           </div>
           <div class="set-table-rows" ref="setRowsEl">
           <div v-for="r in setRows" :key="r.n" role="row"
-            :class="['set-table-row', r.current && 'current', r.today && (r.today.skipped ? 'skipped' : 'done')]">
+            :class="['set-table-row', r.current && 'current', r.today && (r.today.skipped ? 'skipped' : 'done'), r.today && 'editable']"
+            :tabindex="r.today ? 0 : null" :aria-label="r.today ? 'Edit set ' + r.n : null" @click="openEdit(r)" @keydown.enter="openEdit(r)">
             <span class="set-table-num">{{ r.n }}</span>
             <span class="set-table-cell">
               <template v-if="r.last">{{ fmtLoad(r.last.reps, r.last.weight) }}<small>RPE {{ r.last.rpe }}</small></template>
@@ -1009,18 +1083,20 @@ export const ActiveSessionView = {
         <div class="footer-bar-spacer" v-footer-space></div>
         <div class="footer-bar">
           <div v-if="phase==='break'" class="flex gap-2">
-            <button v-if="!extraSet" class="btn btn-outline" style="flex:1;" @click="onSkipSet">Skip set</button>
+            <button v-if="!extraSet" class="btn btn-outline" style="flex:1;" @click="onSkipSet">{{ curSetNum ? 'Skip set' : 'Skip exercise' }}</button>
             <button class="btn btn-accent" style="flex:2;" @click="onReady">Ready</button>
           </div>
           <div v-else-if="phase==='in-set'" class="flex gap-2">
             <button v-if="extraSet" class="btn btn-outline" style="flex:1;" @click="cancelExtraSet">Cancel</button>
-            <button v-else class="btn btn-outline" style="flex:1;" @click="onSkipSet">Skip set</button>
+            <button v-else class="btn btn-outline" style="flex:1;" @click="onSkipSet">{{ curSetNum ? 'Skip set' : 'Skip exercise' }}</button>
             <button class="btn btn-primary" style="flex:2;" @click="onDone">Done</button>
           </div>
         </div>
       </div>
 
     </template>
+
+      <SetEditor v-if="editing" :title="editing.title" :set="editing.set" @save="saveEdit" @cancel="editing=null" />
 
       <!-- End session overlay: outside the phase branches so it opens from any screen -->
       <div v-if="showEndOverlay" class="overlay-backdrop" @click.self="showEndOverlay=false">
@@ -1044,11 +1120,47 @@ export const ActiveSessionView = {
   `
 };
 
+// ── Session Summary ───────────────────────────────────────────────────────────
+export const SummaryView = {
+  props: { summary: Object },
+  emits: ['done'],
+  directives: { footerSpace: vFooterSpace },
+  template: `
+    <div class="main-content sum">
+      <div>
+        <p class="label">Session saved</p>
+        <h2 class="sum-title">{{ summary.name }}</h2>
+        <p class="text-sm text-secondary">{{ summary.prevDate ? 'Compared with ' + summary.prevDate : 'The first one. Next time there is something to compare with.' }}</p>
+      </div>
+      <div class="sum-facts">
+        <div v-for="f in summary.facts" :key="f.label" class="card sum-fact">
+          <span class="label">{{ f.label }}</span>
+          <b>{{ f.value }}</b>
+          <span :class="['sum-delta', f.up && 'up']">{{ f.delta || ' ' }}</span>
+        </div>
+      </div>
+      <div v-if="summary.rows.length" class="card sum-list">
+        <div v-for="r in summary.rows" :key="r.id" class="sum-row">
+          <div>
+            <p class="sum-name">{{ r.name }}</p>
+            <p class="sum-sub">{{ r.value }}<template v-if="r.before"> · last {{ r.before }}</template></p>
+          </div>
+          <span :class="['sum-delta', r.up && 'up']">{{ r.delta }}</span>
+        </div>
+      </div>
+      <div class="footer-bar-spacer" v-footer-space></div>
+      <div class="footer-bar">
+        <button class="btn btn-accent" @click="$emit('done')">Done</button>
+      </div>
+    </div>
+  `
+};
+
 // ── Session Root ──────────────────────────────────────────────────────────────
 export const SessionView = {
   props: { program: Object, templates: Array, appState: Object },
   emits: ['session-done', 'go-setup', 'refresh'],
-  components: { NoProgramView, PreSessionView, ActiveSessionView, CheckIn },
+  components: { NoProgramView, PreSessionView, ActiveSessionView, CheckIn, SummaryView },
   setup(props, { emit }) {
     // An in-progress session always takes over the Session tab
     const active = ref(!!props.appState?.activeSessionLog);
@@ -1072,29 +1184,57 @@ export const SessionView = {
       _totalSessions: props.templates?.length || 1
     }));
 
+    // A skip can be taken back for a few seconds. Several in a row undo together.
+    const UNDO_MS = 5000;
+    const undo = ref(null);          // { from: where we were, name, count }
+    let undoTimer = null;
+    function dropUndo() { clearTimeout(undoTimer); undo.value = null; }
+    onUnmounted(dropUndo);
+
     function onSkip() {
       const count = props.templates.length;
-      let nextIdx = (props.appState.currentSessionIndex + 1) % count;
-      let nextCycle = props.appState.currentCycleNumber;
+      const { currentSessionIndex, currentCycleNumber } = props.appState;
+      let nextIdx = (currentSessionIndex + 1) % count;
+      let nextCycle = currentCycleNumber;
       if (nextIdx === 0) nextCycle++;
+      clearTimeout(undoTimer);
+      undo.value = {
+        from: undo.value?.from || { currentSessionIndex, currentCycleNumber },
+        name: curTemplate.value?.name, count: (undo.value?.count || 0) + 1,
+      };
+      undoTimer = setTimeout(dropUndo, UNDO_MS);
       patchAppState({ currentSessionIndex: nextIdx, currentCycleNumber: nextCycle }).then(() => emit('refresh'));
     }
+    async function undoSkip() {
+      const from = undo.value?.from;
+      if (!from) return;
+      dropUndo();
+      await patchAppState(from);
+      emit('refresh');
+    }
+    function onStart() { dropUndo(); checking.value = true; }
 
-    function onSessionDone() { active.value = false; preEval.value = null; emit('session-done'); }
+    const summary = ref(null);       // shown once, right after saving
+    function onSessionDone(result) { summary.value = result; active.value = false; preEval.value = null; emit('session-done'); }
     // Ended with nothing logged: no log is kept either way
     function onLeave(how) {
       active.value = false; preEval.value = null;
       if (how === 'skip') onSkip(); else emit('refresh');
     }
 
-    return { active, checking, preEval, onChecked, augmentedAppState, curTemplate, onSkip, onSessionDone, onLeave, BEFORE_QUESTIONS };
+    return { active, checking, preEval, onChecked, augmentedAppState, curTemplate, onSkip, undo, undoSkip, onStart, summary, onSessionDone, onLeave, BEFORE_QUESTIONS };
   },
   template: `
     <div style="flex:1; display:flex; flex-direction:column;">
-      <NoProgramView  v-if="!program || !curTemplate" @go-setup="$emit('go-setup')" />
+      <SummaryView    v-if="summary" :summary="summary" @done="summary=null" />
+      <NoProgramView  v-else-if="!program || !curTemplate" @go-setup="$emit('go-setup')" />
       <ActiveSessionView v-else-if="active" :tpl="curTemplate" :appState="augmentedAppState" :preEval="preEval" @session-done="onSessionDone" @leave="onLeave" />
       <CheckIn v-else-if="checking" :questions="BEFORE_QUESTIONS" finishLabel="Start session" @done="onChecked" />
-      <PreSessionView    v-else :tpl="curTemplate" :appState="appState" @start="checking=true" @skip="onSkip" />
+      <PreSessionView    v-else :tpl="curTemplate" :appState="appState" @start="onStart" @skip="onSkip" />
+      <div v-if="undo && !active && !checking && !summary" :key="undo.count" class="undo-toast" role="status">
+        <span>{{ undo.count > 1 ? 'Skipped ' + undo.count + ' sessions' : 'Skipped ' + undo.name }}</span>
+        <button type="button" @click="undoSkip">Undo</button>
+      </div>
     </div>
   `
 };

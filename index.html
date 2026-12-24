@@ -365,6 +365,11 @@
       color: var(--accent-dark);
     }
 
+    /* Training pages above, shared pages below */
+    .menu-item--group {
+      margin-top: var(--space-5);
+    }
+
     /* Settings sits apart at the bottom, in the same column as the items */
     .menu-foot {
       padding: 0 var(--space-3);
@@ -1033,6 +1038,44 @@
       color: var(--text-muted);
       font-weight: 500;
     }
+
+    /* A logged set can be tapped to correct it */
+    .set-table-row.editable { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+    .set-table-row.editable:active { background: var(--bg-card-alt); }
+    .set-table-row.editable .set-table-today::after { content: '›'; float: right; font-size: 18px; line-height: 1; color: var(--text-secondary); }
+
+    /* ── Session summary ── */
+    .sum { display: flex; flex-direction: column; gap: var(--space-4); }
+    .sum-title { font-size: var(--fs-title); font-weight: 800; margin: var(--space-1) 0; }
+    .sum-facts { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+    .sum .card { margin: 0; }
+    .sum-fact { display: flex; flex-direction: column; gap: var(--space-1); }
+    .sum-fact b { font-size: 32px; font-weight: 800; font-variant-numeric: tabular-nums; }
+    .sum-list { padding-top: var(--space-1); padding-bottom: var(--space-1); }
+    .sum-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) 0; }
+    .sum-row + .sum-row { border-top: 1px solid var(--border); }
+    .sum-name { font-weight: 700; }
+    .sum-sub { font-size: var(--fs-small); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+    .sum-delta { font-size: var(--fs-small); font-weight: 700; color: var(--text-secondary); white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .sum-delta.up { color: var(--accent-dark); }
+
+    /* ── Undo: sits just above the footer; the line runs out with the offer ── */
+    .undo-toast {
+      position: fixed; left: var(--space-4); right: var(--space-4);
+      bottom: calc(92px + env(safe-area-inset-bottom));
+      max-width: 448px; margin: 0 auto; z-index: 200; overflow: hidden;
+      display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
+      padding: var(--space-1) var(--space-2) var(--space-1) var(--space-4);
+      background: var(--text-primary); color: var(--bg);
+      border-radius: var(--radius-sm); font-size: var(--fs-small); font-weight: 600;
+    }
+    .undo-toast button { min-height: 44px; padding: 0 var(--space-3); background: none; border: 0; font: inherit; font-weight: 800; color: inherit; cursor: pointer; }
+    .undo-toast::after { content: ''; position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: var(--accent); transform-origin: left; animation: undo-run 5s linear forwards; }
+    @keyframes undo-run { to { transform: scaleX(0); } }
+
+    /* Correcting a logged set: the set-entry screen, over whatever opened it */
+    .entry.entry--edit { z-index: 350; }
+    .entry-title { text-align: center; }
 
     /* ── Note area ── */
     .note-area {
@@ -1720,7 +1763,8 @@
     .an-set-num { width: 14px; font-size: 12px; font-weight: 700; color: var(--text-muted); }
     .an-set-main { flex: 1; font-weight: 600; }
     .an-set-rpe { font-size: 13px; color: var(--text-secondary); }
-    .an-set.skipped { color: var(--text-muted); }
+    button.an-set { width: 100%; min-height: 44px; align-items: center; background: none; border: 0; padding: 0; font-family: inherit; text-align: left; color: var(--text-primary); cursor: pointer; }
+    button.an-set.skipped, .an-set.skipped { color: var(--text-muted); }
     .an-set.skipped .an-set-main { font-weight: 500; }
     .an-note { font-size: 13px; color: var(--text-secondary); font-style: italic; margin-top: 8px; }
 
@@ -3045,7 +3089,7 @@
             <button :class="['menu-item', view==='body' ? 'active':'']" @click="navigate('body')">
               <svg class="menu-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="8" rx="1.5"/><path d="M7 8v3M11 8v4M15 8v3"/></svg> Body
             </button>
-            <button :class="['menu-item', view==='leaderboard' ? 'active':'']" @click="navigate('leaderboard')">
+            <button :class="['menu-item', 'menu-item--group', view==='leaderboard' ? 'active':'']" @click="navigate('leaderboard')">
               <svg class="menu-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.5h10V9a5 5 0 0 1-10 0z"/><path d="M7 5.5H4V7a4 4 0 0 0 3.6 4M17 5.5h3V7a4 4 0 0 1-3.6 4"/><path d="M12 14v3.5M8 20.5h8l-1-3H9z"/></svg> Leaderboard
             </button>
             <button :class="['menu-item', view==='events' ? 'active':'']" @click="navigate('events')">

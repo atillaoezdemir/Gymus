@@ -377,3 +377,39 @@ export const ValueWheel = {
     </div>
   `
 };
+
+// ── SetEditor ────────────────────────────────────────────────────────────────
+// Corrects a set that is already logged, on the same three wheels it was entered
+// with. Sits over the whole page, wherever it was opened from.
+export const SetEditor = {
+  props: { title: String, set: { type: Object, required: true } },
+  emits: ['save', 'cancel'],
+  components: { ValueWheel },
+  directives: { footerSpace: vFooterSpace },
+  setup(props, { emit }) {
+    const weight = ref(props.set.weight);
+    const reps = ref(props.set.reps);
+    const rpe = ref(props.set.rpe);
+    const save = () => emit('save', { weight: weight.value, reps: reps.value, rpe: rpe.value });
+    return { weight, reps, rpe, save };
+  },
+  template: `
+    <Teleport to="body">
+      <div class="entry entry--edit" role="dialog" aria-modal="true" :aria-label="title">
+        <p class="label entry-title">{{ title }}</p>
+        <div class="entry-body">
+          <ValueWheel v-model="reps" label="Reps" :step="1" :max="100" :major="5" :px="40" tune="reps" />
+          <ValueWheel v-model="weight" :label="weight ? 'Weight · kg' : 'Bodyweight'" :step="1.25" :grain="0.05" :max="500" :major="5" :coast="16" tune="weight" />
+          <ValueWheel v-model="rpe" label="RPE" :step="0.5" :grain="0.5" :max="10" :major="1" :px="34" tune="rpe" />
+        </div>
+        <div class="footer-bar-spacer" v-footer-space></div>
+        <div class="footer-bar">
+          <div class="flex gap-2">
+            <button class="btn btn-outline" style="flex:1;" @click="$emit('cancel')">Cancel</button>
+            <button class="btn btn-accent" style="flex:2;" @click="save">Save changes</button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
+  `
+};

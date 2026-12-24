@@ -222,8 +222,8 @@ export const CompareView = {
         data: { datasets: sets.map(([m, points, color, yAxisID], i) => ({
           label: m.label, yAxisID, order: i, metric: m,
           data: points.map(p => ({ x: dayTime(p.day), y: p.v })),
-          borderColor: color, backgroundColor: color, borderWidth: i ? 1.5 : 2.5, cubicInterpolationMode: 'monotone',
-          pointRadius: points.length > 40 ? 0 : 3, pointHoverRadius: 5, pointHitRadius: 10, ...dash(m),
+          borderColor: color, backgroundColor: color, borderWidth: i ? 1.5 : 2.5,
+          pointRadius: points.length > 40 || (i && points.length > 1) ? 0 : 3, pointHoverRadius: 5, pointHitRadius: 10, ...dash(m),
         })) },
         options: {
           ...base(),

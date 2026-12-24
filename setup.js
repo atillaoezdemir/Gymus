@@ -890,20 +890,11 @@ export const EditProgrammeView = {
           <p class="section-title" style="margin-bottom:2px;">{{ program.name }}</p>
           <p class="text-sm text-secondary">{{ program.sessionCount }} sessions per cycle</p>
         </div>
-        <button class="btn btn-sm btn-danger" style="width:auto;" :disabled="activeTemplateId != null" @click="confirmDelete=true">Delete</button>
       </div>
 
       <div v-if="activeTemplateId != null" class="card mb-4" style="border-color:var(--accent); background:var(--bg-card-alt); padding:14px 16px;">
         <p class="text-sm" style="font-weight:600; margin-bottom:2px;">Session in progress</p>
         <p class="text-xs text-secondary" style="line-height:1.45;">The session you're doing now can't be edited and the programme can't be deleted until you finish it. Other sessions can still be edited.</p>
-      </div>
-
-      <div v-if="confirmDelete" class="card mb-4" style="border-color:var(--danger); background:var(--danger-light);">
-        <p class="text-sm mb-3" style="color:var(--danger); font-weight:600;">Delete this programme? This won't remove historical logs.</p>
-        <div class="flex gap-2">
-          <button class="btn btn-danger" style="flex:1;" @click="doDelete">Yes, delete</button>
-          <button class="btn btn-ghost"  style="flex:1;" @click="confirmDelete=false">Cancel</button>
-        </div>
       </div>
 
       <!-- Template list -->
@@ -919,6 +910,17 @@ export const EditProgrammeView = {
           </div>
         </div>
         <button class="add-slot" @click="startNewTpl"><span v-html="ICON_PLUS"></span> Add session</button>
+
+        <template v-if="activeTemplateId == null">
+          <button v-if="!confirmDelete" class="text-action text-danger mt-4" @click="confirmDelete=true">Delete programme</button>
+          <div v-else class="card mt-4" style="border-color:var(--danger); background:var(--danger-light);">
+            <p class="text-sm mb-3" style="color:var(--danger); font-weight:600;">Delete this programme? This won't remove historical logs.</p>
+            <div class="flex gap-2">
+              <button class="btn btn-danger" style="flex:1;" @click="doDelete">Yes, delete</button>
+              <button class="btn btn-ghost"  style="flex:1;" @click="confirmDelete=false">Cancel</button>
+            </div>
+          </div>
+        </template>
       </div>
 
       <!-- Editing a template -->
