@@ -9,6 +9,7 @@
 
 import { db } from './db.js';
 import { onSynced, sync, syncSoon } from './sync.js';
+import { BodyMap, BodyMeasure } from './body-map.js';
 
 const { ref, computed, onMounted, onUnmounted } = Vue;
 
@@ -25,6 +26,8 @@ const PARTS = [
     how: 'Around the thickest part, at nipple height or just above.' },
   { id: 'arm', label: 'Arm', sides: true,
     how: 'Around the thickest part of the upper arm, in a classic biceps pose.' },
+  { id: 'forearm', label: 'Forearm', sides: true,
+    how: 'Around the thickest part, just below the elbow, fist clenched.' },
   { id: 'waist', label: 'Waist',
     how: 'At the navel, after breathing out all the air you can.' },
   { id: 'hips', label: 'Hips',
@@ -87,6 +90,7 @@ function lines(series) {
 export { PARTS, FIELDS, PROFILE, bodyFat };
 
 export const BodyView = {
+  components: { BodyMap, BodyMeasure },
   setup() {
     const entries = ref(null);       // oldest first
     const form = ref(null);          // { id, date, values: { field: text } } while editing
@@ -94,6 +98,7 @@ export const BodyView = {
     const info = ref('');            // the part whose instructions are shown
     const sure = ref(false);         // delete asked once
     const error = ref('');
+    const queue = ref(null);         // parts being measured one by one
 
     const height = ref('');
     const female = ref(false);
@@ -229,6 +234,23 @@ export const BodyView = {
       close();
     }
 
+    const measure = id => { queue.value = PARTS.filter(x => x.id === id); window.scrollTo(0, 0); };
+    // Weight first, then down the body
+    const measureAll = () => { queue.value = PARTS; window.scrollTo(0, 0); };
+    const stopMeasuring = () => { queue.value = null; window.scrollTo(0, 0); };
+
+    // Numbers measured one at a time all land on today's entry
+    async function saveSome(values, done) {
+      const date = today();
+      await db.transaction('rw', db.measurements, async () => {
+        const same = await db.measurements.where('date').equals(date).first();
+        await db.measurements.put({ date, values: { ...same?.values, ...values }, ...(same ? { id: same.id } : {}) });
+      });
+      await load();
+      syncSoon();
+      done();
+    }
+
     async function remove() {
       if (!sure.value) { sure.value = true; return; }
       await db.measurements.delete(form.value.id);
@@ -240,10 +262,12 @@ export const BodyView = {
     return {
       PARTS, keys, ICON_INFO, shown, fats, fatNeeds, height, female, saveProfile, setSex, sync, entries, form, open, info, sure, error, latest, since, rows, history, filled,
       before, edit, close, save, remove, showDate, today,
+      profile, queue, measure, measureAll, stopMeasuring, saveSome,
     };
   },
   template: `
-    <div class="main-content">
+    <BodyMeasure v-if="queue" :queue="queue" :entries="entries" :female="profile.female" @save="saveSome" @close="stopMeasuring" />
+    <div v-else class="main-content">
       <template v-if="form">
         <p class="section-title">{{ form.id == null ? 'New measurement' : 'Edit measurement' }}</p>
         <div class="card sync-terms">
@@ -284,7 +308,8 @@ export const BodyView = {
       <template v-else-if="entries">
         <p class="section-title">Body</p>
         <p class="pref-foot mb-4">{{ latest ? 'Last measured ' + since + '.' : 'Measure every couple of months to see how each part changes.' }}</p>
-        <button class="btn btn-primary mb-4" @click="edit()">New measurement</button>
+        <BodyMap :entries="entries" :female="profile.female" @measure="measure" @all="measureAll" />
+        <button class="btn btn-ghost mb-4" @click="edit()">Type several at once</button>
 
         <div class="pref-list mb-4">
           <label class="pref-row pref-row--static">

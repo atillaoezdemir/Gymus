@@ -1930,6 +1930,42 @@
       font: inherit; font-size: 13px; color: var(--text-muted); cursor: pointer; }
     .body-where span { display: flex; }
     .body-history { margin-top: 20px; }
+    /* ── Body map (experimental) ── */
+    .map-seg.seg { margin-bottom: 12px; }
+    .card.map-card { padding: 16px 12px; margin-bottom: 12px; }
+    .map { position: relative; max-width: 360px; margin: 0 auto; }
+    .map-figure { display: block; width: 62%; margin: 0 auto; overflow: visible; }
+    .map-extra { fill: var(--bg-card-alt); }
+    .map-part { fill: var(--border); stroke: var(--bg-card); stroke-width: 1; cursor: pointer; transition: fill 400ms ease; -webkit-tap-highlight-color: transparent; }
+    .map-part--empty { fill: var(--bg-card-alt); stroke: var(--border-strong); stroke-dasharray: 3 3; }
+    .map-part--neck:not(.map-part--empty) { stroke: none; }
+    .map-lead { stroke: var(--border-strong); stroke-width: 0.8; pointer-events: none; }
+    .map-dot { fill: var(--text-secondary); pointer-events: none; }
+    /* The figure is 62% wide, so the lines start 26.4% in: labels stop there */
+    .map-label { position: absolute; display: flex; flex-direction: column; justify-content: center; width: 26%; min-height: 44px;
+      transform: translateY(-50%); font: inherit; color: var(--text-primary); -webkit-tap-highlight-color: transparent; }
+    .map-label--left { left: 0; align-items: flex-start; text-align: left; }
+    .map-label--right { right: 0; align-items: flex-end; text-align: right; }
+    .map-label span { font-size: 11px; font-weight: 600; color: var(--text-secondary); white-space: nowrap; }
+    .map-label i { font-style: normal; color: var(--text-muted); }
+    .map-label b { font-size: 16px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+    .map-label b.map-add { color: var(--text-muted); font-weight: 500; }
+    .map-legend { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 16px; font-size: 12px; color: var(--text-secondary); }
+    .map-legend i { width: 96px; height: 6px; border-radius: 999px;
+      background: linear-gradient(90deg, color-mix(in srgb, var(--accent-dark) 12%, var(--bg-card-alt)), var(--accent-dark)); }
+    .map-verdict { margin-top: 8px; font-size: 14px; line-height: 1.5; text-align: center; color: var(--text-secondary); }
+    .map-stats { display: flex; gap: 8px; margin-bottom: 12px; }
+    .map-stat { flex: 1; padding: 12px 16px; border-radius: var(--radius-sm); background: var(--bg-card); box-shadow: var(--shadow-sm);
+      font: inherit; text-align: left; color: var(--text-primary); }
+    .map-stat b { display: block; margin-top: 4px; font-size: var(--fs-value); font-variant-numeric: tabular-nums; }
+    .map-stat small { font-size: 13px; font-weight: 600; color: var(--text-muted); }
+    .map-mini { display: block; height: 180px; margin: 12px auto; }
+    .map-mini-part { fill: var(--border); stroke: var(--bg); stroke-width: 1; }
+    .map-mini-part.on { fill: var(--accent-dark); }
+    .map-how { font-size: 14px; line-height: 1.5; text-align: center; color: var(--text-secondary); margin: 8px 0 20px; }
+    .map-wheels { display: flex; flex-direction: column; gap: 16px; text-align: center; }
+    .map-last { margin-top: 4px; font-size: 13px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+
     .sync-terms { padding: 16px; margin-bottom: 12px; font-size: 14px; line-height: 1.5; }
     .sync-terms p + p { margin-top: 8px; }
     .passkey-steps { padding-left: 20px; margin-top: 8px; }
