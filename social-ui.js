@@ -2,7 +2,7 @@
 
 import { social, canUse, ready, signIn, saveDisplayName, LIMITS } from './social.js';
 
-const { ref, shallowRef, nextTick } = Vue;
+const { ref, shallowRef, nextTick, onUnmounted } = Vue;
 
 // What every shared view needs. Starts the backend check; `onError` turns an
 // error into the line to show (none when the status note already says it).
@@ -53,6 +53,21 @@ export const NameGate = {
     const input = ref(null);
     nextTick(() => input.value?.focus());
 
+    // Centred in what is actually visible: the keyboard covers part of the page
+    // without resizing it
+    const area = ref({});
+    const view = window.visualViewport;
+    function fit() {
+      if (view) area.value = { top: view.offsetTop + 'px', height: view.height + 'px' };
+    }
+    fit();
+    view?.addEventListener('resize', fit);
+    view?.addEventListener('scroll', fit);
+    onUnmounted(() => {
+      view?.removeEventListener('resize', fit);
+      view?.removeEventListener('scroll', fit);
+    });
+
     async function save() {
       if (busy.value || !name.value.trim()) return;
       busy.value = true;
@@ -68,11 +83,11 @@ export const NameGate = {
         busy.value = false;
       }
     }
-    return { name, busy, error, input, save, LIMITS };
+    return { name, busy, error, input, area, save, LIMITS };
   },
   template: `
     <Teleport to="body">
-      <div class="name-gate" @click.self="$emit('cancel')" @keydown.esc="$emit('cancel')">
+      <div class="name-gate" :style="area" @click.self="$emit('cancel')" @keydown.esc="$emit('cancel')">
         <form class="card name-gate-card" role="dialog" aria-modal="true" aria-label="Your name" @submit.prevent="save">
           <p class="card-title">What's your name?</p>
           <p class="text-sm text-secondary mb-3" style="line-height:1.45;">Others see it next to what you share.</p>

@@ -173,19 +173,14 @@ export const LeaderboardView = {
 
       <div v-if="canUse(social.status) && !social.joined && !loading" class="card mb-4">
         <p class="card-title">Join the leaderboard</p>
-        <p class="text-sm text-secondary mb-4" style="line-height:1.5;">
-          Others will see <b>your name, your training time this week and how many workouts</b> you did.
-          Nothing else is shared unless you also turn on your profile. You can leave at any time.
-        </p>
-        <p class="text-sm mb-4">You so far: <b>{{ formatMinutes(mine.minutes) }}</b> in {{ mine.workouts }} workout{{ mine.workouts === 1 ? '' : 's' }}.</p>
+        <p class="text-sm text-secondary mb-4" style="line-height:1.5;">Others see your name, training time and workouts this week.</p>
         <button class="btn btn-accent" :disabled="busy" @click="withName(join)">Join</button>
       </div>
 
       <div v-if="social.joined && online && !social.sharing && !loading" class="card mb-4">
         <p class="card-title">Share your profile</p>
         <p class="text-sm text-secondary mb-4" style="line-height:1.5;">
-          Members can also see <b>your programme, sets per week, estimated maxes and, while you train, how many exercises are left</b>.
-          Never your set-by-set log, check-ins, notes or body measurements.
+          Members also see your programme, sets, estimated maxes and live progress. Never your log, check-ins, notes or body data.
         </p>
         <button class="btn btn-accent" :disabled="busy" @click="setShare(true)">Share my profile</button>
       </div>

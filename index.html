@@ -1080,12 +1080,17 @@
     /* Asking for a name: card near the top, clear of the keyboard */
     .name-gate {
       position: fixed;
-      inset: 0;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 100%;
       z-index: 360;
       display: flex;
       justify-content: center;
-      align-items: flex-start;
-      padding: calc(env(safe-area-inset-top) + 14vh) var(--space-4) 0;
+      align-items: center;
+      padding: 0 var(--space-4);
+      /* The dimming also covers what the keyboard leaves uncovered */
+      box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.5);
       background: rgba(0, 0, 0, 0.5);
     }
     .name-gate-card { width: 100%; max-width: 360px; margin: 0; }
