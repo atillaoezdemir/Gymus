@@ -2340,6 +2340,18 @@
       color: var(--text-secondary);
     }
 
+    button.board-row { width: 100%; background: none; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+    .board-row + button.board-row, .board-row + .board-row { border-top: 1px solid var(--border); }
+    .board-live { display: block; font-size: 12px; font-weight: 600; color: var(--accent); }
+    .board-sorts { display: flex; gap: 8px; overflow-x: auto; margin-bottom: 14px; scrollbar-width: none; }
+    .board-sorts button { flex: none; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--border); background: none;
+      font: inherit; font-size: 13px; font-weight: 600; color: var(--text-secondary); cursor: pointer; }
+    .board-sorts button.active { background: var(--bg-card-alt); border-color: var(--accent); color: var(--text-primary); }
+    .profile-stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+    .profile-stats b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
+    .profile-stats span { font-size: 12px; color: var(--text-secondary); }
+    .profile-ex { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; font-size: 14px; }
+
     .board-time {
       flex-shrink: 0;
       font-size: 17px;
@@ -2814,6 +2826,7 @@
     import { LeaderboardView } from './leaderboard.js';
     import { readDisplayName, publishLeaderboardRow, takeReturn, refreshMe, social } from './social.js';
     import { weeklyTrainingStats } from './stats.js';
+    import { publishProfile } from './share.js';
     import { getAllLogs } from './db.js';
     import './appearance.js';
     import { startSync, syncSoon, syncNow, onSynced } from './sync.js';
@@ -2987,9 +3000,9 @@
           syncNow();
           // Keep a joined leaderboard entry current; never block on it
           const displayName = readDisplayName();
-          if (displayName) getAllLogs().then(logs => publishLeaderboardRow({ displayName, ...weeklyTrainingStats(logs) })).catch(() => { });
+          if (displayName) getAllLogs().then(logs => publishLeaderboardRow({ displayName, ...weeklyTrainingStats(logs) })).then(() => publishProfile()).catch(() => { });
         }
-        async function onSetupSaved() { await loadData(); view.value = 'session'; syncSoon(); }
+        async function onSetupSaved() { await loadData(); view.value = 'session'; syncSoon(); publishProfile().catch(() => { }); }
         function onGoSetup() { view.value = 'setup'; }
 
         const viewLabel = computed(() => ({ session: 'Session', setup: 'Programme', analytics: 'Progress', body: 'Body', leaderboard: 'Leaderboard', events: 'Events', music: 'Music', settings: 'Settings' }[view.value]));

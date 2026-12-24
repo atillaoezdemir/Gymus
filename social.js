@@ -28,6 +28,7 @@ const NAME_KEY = 'gymus-display-name';
 const DEVICE_KEY = 'gymus-device-id';
 const MODE_KEY = 'gymus-social-mode';     // 'server' | 'local', last seen
 const ME_KEY = 'gymus-social-me';         // { userId, admin } from the server
+const SHARING_KEY = 'gymus-profile-shared';
 const JOINED_KEY = 'gymus-leaderboard-joined';
 const PUBLISHED_KEY = 'gymus-leaderboard-published';
 const CACHE_PREFIX = 'gymus-cache:';
@@ -48,12 +49,18 @@ export const social = reactive({
   joined: store.get(JOINED_KEY) === '1',
   syncOn: false,          // this account has agreed to sync (from the server)
   invitesWaiting: 0,      // admins only: friend requests to answer
+  sharing: store.get(SHARING_KEY) === '1',   // shows a profile on the leaderboard
+  setSharing(on) {
+    this.sharing = on;
+    if (on) store.set(SHARING_KEY, '1'); else store.remove(SHARING_KEY);
+  },
   // After the account's data was deleted: forget the name and the cached lists
   // here too, or the next start would send the name up again
   forgetProfile() {
     this.displayName = '';
     this.joined = false;
     this.syncOn = false;
+    this.setSharing(false);
     for (const key of [NAME_KEY, JOINED_KEY, PUBLISHED_KEY, ...['music', 'events', 'board'].map(k => CACHE_PREFIX + k)]) store.remove(key);
   },
 });
@@ -229,6 +236,7 @@ function applyMe(me) {
   else if (social.displayName) serverBackend.saveProfile({ displayName: social.displayName }).catch(() => { });
   setJoined(!!me.boardJoined);
   social.syncOn = !!me.syncOn;
+  social.setSharing(!!me.sharing);
   social.invitesWaiting = me.invitesWaiting || 0;
 }
 
@@ -401,4 +409,5 @@ export async function leaveLeaderboard() {
   await backend.leaveLeaderboard();
   store.remove(PUBLISHED_KEY);
   setJoined(false);
+  social.setSharing(false);
 }

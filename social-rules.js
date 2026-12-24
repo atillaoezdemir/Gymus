@@ -71,6 +71,44 @@ export function validateInvite(input = {}) {
   return { value };
 }
 
+// Shared profiles: the lifts an estimated max is shown for, by exercise name
+export const LIFTS = [
+  { id: 'bench', label: 'Bench', names: ['bench press', 'barbell bench press', 'flat bench press'] },
+  { id: 'squat', label: 'Squat', names: ['squat', 'back squat', 'barbell squat'] },
+  { id: 'deadlift', label: 'Deadlift', names: ['deadlift', 'sumo deadlift', 'conventional deadlift'] },
+  { id: 'ohp', label: 'Press', names: ['overhead press', 'barbell overhead press', 'military press', 'ohp'] },
+];
+
+const count = (v, max) => Math.min(max, Math.max(0, Math.round(Number(v)) || 0));
+const list = (v, max) => Array.isArray(v) ? v.slice(0, max) : [];
+
+export function validateShared(input = {}) {
+  const weekStart = String(input.weekStart ?? '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(weekStart)) return { error: 'Bad week.' };
+  const value = { weekStart, sets: count(input.sets, 1000), programme: null };
+  for (const { id } of LIFTS) {
+    const kg = Number(input.lifts?.[id]);
+    value[id] = kg > 0 && kg <= 600 ? kg : null;
+  }
+  if (input.programme) {
+    value.programme = {
+      name: trimTo(input.programme.name, 80),
+      sessions: list(input.programme.sessions, 14).map(s => ({
+        name: trimTo(s?.name, 80),
+        exercises: list(s?.exercises, 30).map(e => ({ name: trimTo(e?.name, 80), sets: count(e?.sets, 20) })),
+      })),
+    };
+  }
+  return { value };
+}
+
+export function validateLive(input = {}) {
+  const live = input.live;
+  if (live == null) return { value: null };
+  const total = count(live.total, 30);
+  return { value: { session: trimTo(live.session, 80), total, left: count(live.left, total) } };
+}
+
 export function validateProfile(input = {}) {
   const value = { displayName: trimTo(input.displayName, LIMITS.displayName) };
   if (!value.displayName) return { error: 'Your name cannot be empty.' };

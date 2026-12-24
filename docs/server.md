@@ -30,6 +30,18 @@ itself. At most five requests of one member wait at a time.
 Before the first deploy with this: `npx wrangler d1 migrations apply gymus-eu
 --remote`.
 
+## Shared profiles
+
+Joining the leaderboard shares name, training time and workout count. A second,
+separate switch ("Share my profile") adds sets this week, estimated one-rep
+maxes (Epley, last 12 weeks, four basic lifts matched by exercise name), the
+programme's session and exercise names, and, during a workout, how many
+exercises are left. One request per change of that number; a workout is shown
+as running for at most three hours after its last news. Stopping, leaving the
+board and deleting server data all remove the row (`profiles`).
+
+Before the first deploy with this: apply migration 0005 with `--remote`.
+
 ## Workout sync
 
 Opt-in per user and per device (Settings → Sync). `sync.js` copies; IndexedDB

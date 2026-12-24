@@ -8,6 +8,7 @@ import {
 import { SyncInvite } from './sync-invite.js';
 import { DrumPicker, SetIndicator, useStopwatch, ValueWheel, vFooterSpace } from './components.js';
 import { buzz } from './appearance.js';
+import { reportLive } from './share.js';
 import { readRestReminder, primeSound, playRestSound } from './sound.js';
 
 const { ref, reactive, computed, watch, onMounted, onUnmounted, nextTick } = Vue;
@@ -583,6 +584,9 @@ export const ActiveSessionView = {
         entry: phase.value === 'data-entry' ? { weight: drumMass.value, reps: drumReps.value, rpe: drumRpe.value } : null };
       sessionLog.value.lastActiveAt = new Date().toISOString();
       await patchAppState({ activeSessionLog: plain(sessionLog.value) });
+      const total = exercises.value.length;
+      const left = exercises.value.filter(ex => !isComplete(ex) && !closedIds.value.includes(ex.id)).length;
+      reportLive({ session: props.tpl.name, left, total });   // only if shared; not awaited
     }
 
     // A note is saved as it is typed. Waiting for the next button press lost it
@@ -809,6 +813,7 @@ export const ActiveSessionView = {
       showEndOverlay.value = false;
       clearInterval(phaseTimer); clearInterval(sessionTimer);
       await patchAppState({ activeSessionLog: null });
+      reportLive(null);
       emit('leave', how);   // 'skip' moves on to the next session, 'later' keeps this one up next
     }
 
@@ -852,6 +857,7 @@ export const ActiveSessionView = {
       if (nextIdx >= count) { nextIdx = 0; nextCycle++; }
 
       await patchAppState({ activeSessionLog: null, currentSessionIndex: nextIdx, currentCycleNumber: nextCycle });
+      reportLive(null);
       emit('session-done');
     }
 

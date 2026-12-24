@@ -11,6 +11,7 @@
 
 import {
   validateMusicPost, validateEvent, validateRsvp, validateLeaderboardRow, validateProfile, validateInvite, MAX_WAITING_INVITES,
+  validateShared, validateLive, LIFTS,
 } from '../social-rules.js';
 import { validateChanges, SYNC_LIMITS } from '../sync-rules.js';
 
@@ -102,6 +103,19 @@ async function userFor(env, email) {
   return id;
 }
 
+// A workout counts as running for three hours after its last news
+const freshSince = () => new Date(Date.now() - 3 * 3600_000).toISOString();
+
+// The shared part of a board row or profile
+function sharedRow(r, week) {
+  return {
+    shared: true,
+    sets: r.setsWeek === week ? r.sets : 0,
+    lifts: Object.fromEntries(LIFTS.map(l => [l.id, r[l.id]])),
+    live: r.live && r.liveAt >= freshSince() ? JSON.parse(r.live) : null,
+  };
+}
+
 const isAdmin = (env, email) => String(env.ADMIN_EMAILS || '')
   .split(',').map(s => s.trim().toLowerCase()).filter(Boolean).includes(email);
 
@@ -141,11 +155,12 @@ async function handleApi(request, env, url) {
 
   // Profile: the name and the leaderboard choice follow the user to every device
   if (path === '/api/me' && method === 'GET') {
-    const row = await db.prepare('SELECT display_name, board_joined, sync_epoch FROM users WHERE id = ?').bind(me).first();
+    const row = await db.prepare(`SELECT display_name, board_joined, sync_epoch,
+      EXISTS (SELECT 1 FROM profiles WHERE user_id = users.id) AS sharing FROM users WHERE id = ?`).bind(me).first();
     // Only an admin is told that requests are waiting
     const invitesWaiting = admin
       ? await db.prepare("SELECT COUNT(*) AS n FROM invites WHERE status = 'waiting'").first('n') : 0;
-    return json({ userId: me, admin, displayName: row?.display_name || '', boardJoined: !!row?.board_joined, syncOn: !!row?.sync_epoch, invitesWaiting });
+    return json({ userId: me, admin, displayName: row?.display_name || '', boardJoined: !!row?.board_joined, syncOn: !!row?.sync_epoch, sharing: !!row?.sharing, invitesWaiting });
   }
   if (path === '/api/me' && method === 'PUT') {
     const { value, error } = validateProfile(await body());
@@ -247,6 +262,7 @@ async function handleApi(request, env, url) {
     await db.batch([
       db.prepare('DELETE FROM records WHERE user_id = ?').bind(me),
       db.prepare('DELETE FROM invites WHERE requester_id = ?').bind(me),
+      db.prepare('DELETE FROM profiles WHERE user_id = ?').bind(me),
       db.prepare('DELETE FROM music_posts WHERE user_id = ?').bind(me),
       db.prepare('DELETE FROM event_rsvps WHERE user_id = ?').bind(me),
       db.prepare('DELETE FROM events WHERE creator_id = ?').bind(me),
@@ -336,10 +352,24 @@ async function handleApi(request, env, url) {
   if (path === '/api/leaderboard' && method === 'GET') {
     const week = url.searchParams.get('week') || '';
     if (!/^\d{4}-\d{2}-\d{2}$/.test(week)) return fail(400, 'Bad week.');
-    const { results } = await db.prepare(
-      `SELECT user_id AS userId, display_name AS displayName, week_start AS weekStart, minutes, workouts
-       FROM leaderboard WHERE week_start = ? ORDER BY minutes DESC, workouts DESC LIMIT 100`).bind(week).all();
-    return json({ rows: results });
+    // This week's entries, and everyone who shares a profile (their maxes are
+    // not tied to a week, and they may be training right now)
+    const [entries, shared] = await db.batch([
+      db.prepare(
+        `SELECT user_id AS userId, display_name AS displayName, week_start AS weekStart, minutes, workouts
+         FROM leaderboard WHERE week_start = ? ORDER BY minutes DESC, workouts DESC LIMIT 100`).bind(week),
+      db.prepare(
+        `SELECT p.user_id AS userId, u.display_name AS displayName, p.week_start AS setsWeek, p.sets,
+                p.bench, p.squat, p.deadlift, p.ohp, p.live, p.live_at AS liveAt
+         FROM profiles p JOIN users u ON u.id = p.user_id LIMIT 100`),
+    ]);
+    const rows = new Map(entries.results.map(r => [r.userId, r]));
+    for (const p of shared.results) {
+      const row = rows.get(p.userId)
+        || { userId: p.userId, displayName: p.displayName, weekStart: week, minutes: 0, workouts: 0 };
+      rows.set(p.userId, { ...row, ...sharedRow(p, week) });
+    }
+    return json({ rows: [...rows.values()] });
   }
   if (path === '/api/leaderboard' && method === 'PUT') {
     const { value, error } = validateLeaderboardRow(await body());
@@ -361,9 +391,44 @@ async function handleApi(request, env, url) {
   if (path === '/api/leaderboard' && method === 'DELETE') {
     await db.batch([
       db.prepare('DELETE FROM leaderboard WHERE user_id = ?').bind(me),
+      db.prepare('DELETE FROM profiles WHERE user_id = ?').bind(me),
       db.prepare('UPDATE users SET board_joined = 0 WHERE id = ?').bind(me),
     ]);
     return json({ ok: true });
+  }
+
+  // Shared profiles (see migrations/0005_profiles.sql)
+  if (path === '/api/profile' && method === 'PUT') {
+    const { value: v, error } = validateShared(await body());
+    if (error) return fail(400, error);
+    const res = await db.prepare(
+      `INSERT INTO profiles (user_id, week_start, sets, bench, squat, deadlift, ohp, programme, updated_at)
+       SELECT id, ?, ?, ?, ?, ?, ?, ?, ? FROM users WHERE id = ? AND board_joined = 1
+       ON CONFLICT (user_id) DO UPDATE SET week_start = excluded.week_start, sets = excluded.sets,
+       bench = excluded.bench, squat = excluded.squat, deadlift = excluded.deadlift, ohp = excluded.ohp,
+       programme = excluded.programme, updated_at = excluded.updated_at`)
+      .bind(v.weekStart, v.sets, v.bench, v.squat, v.deadlift, v.ohp,
+        v.programme && JSON.stringify(v.programme), now(), me).run();
+    return res.meta.changes ? json({ ok: true }) : fail(409, 'Join the leaderboard first.');
+  }
+  if (path === '/api/profile' && method === 'DELETE') {
+    await db.prepare('DELETE FROM profiles WHERE user_id = ?').bind(me).run();
+    return json({ ok: true });
+  }
+  if (path === '/api/live' && method === 'PUT') {
+    const { value } = validateLive(await body());
+    await db.prepare('UPDATE profiles SET live = ?, live_at = ? WHERE user_id = ?')
+      .bind(value && JSON.stringify(value), value && now(), me).run();
+    return json({ ok: true });
+  }
+  if ((m = path.match(/^\/api\/profile\/([\w-]+)$/)) && method === 'GET') {
+    const p = await db.prepare(
+      `SELECT u.display_name AS displayName, p.week_start AS setsWeek, p.sets, p.bench, p.squat,
+              p.deadlift, p.ohp, p.programme, p.live, p.live_at AS liveAt
+       FROM profiles p JOIN users u ON u.id = p.user_id WHERE p.user_id = ?`).bind(m[1]).first();
+    if (!p) return fail(404, 'This profile is no longer shared.');
+    const week = url.searchParams.get('week') || '';
+    return json({ displayName: p.displayName, programme: p.programme && JSON.parse(p.programme), ...sharedRow(p, week) });
   }
 
   return fail(404, 'Unknown API route.');
