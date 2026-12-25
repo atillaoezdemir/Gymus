@@ -51,6 +51,8 @@
       --accent-dark: #5C7A54;
       --accent-warm: #A89070;
       --danger: #C0675A;
+      --grew: #2a78d6;      /* body figure: how a part changed, neither way better */
+      --shrank: #d9730d;
       --danger-light: #F9ECEB;
       --border: #E8E4DE;
       --border-strong: #D0CBC2;
@@ -98,6 +100,8 @@
       --accent-dark: #A9C4A0;
       --accent-warm: #BFA27E;
       --danger: #D08A7D;
+      --grew: #3f8ae0;
+      --shrank: #c96f14;
       --danger-light: #3A2723;
       --border: #332E27;
       --border-strong: #453E34;
@@ -1994,7 +1998,7 @@
     .map-label b.map-add { color: var(--text-muted); font-weight: 500; }
     .map-legend { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 16px; font-size: 12px; color: var(--text-secondary); }
     .map-legend i { width: 96px; height: 6px; border-radius: 999px;
-      background: linear-gradient(90deg, color-mix(in srgb, var(--accent-dark) 12%, var(--bg-card-alt)), var(--accent-dark)); }
+      background: linear-gradient(90deg, var(--shrank), var(--border) 50%, var(--grew)); }
     .map-verdict { margin-top: 8px; font-size: 14px; line-height: 1.5; text-align: center; color: var(--text-secondary); }
     .map-stats { display: flex; gap: 8px; margin-bottom: 12px; }
     .map-stat { flex: 1; padding: 12px 16px; border-radius: var(--radius-sm); background: var(--bg-card); box-shadow: var(--shadow-sm);
@@ -2174,6 +2178,13 @@
       .footer-bar .flex:not(:has(> :nth-child(3))) > .btn { flex: none !important; }
       .footer-bar .flex:not(:has(> :nth-child(3))) > .btn-outline { min-height: 40px; padding: 8px; border-color: transparent; background: none; color: var(--text-secondary); }
     }
+
+    .err { position: fixed; inset: 0; z-index: 9999; overflow: auto; padding: 24px; background: var(--bg); }
+    .err-body { width: 100%; max-width: 320px; margin: auto; text-align: center; }
+    .err-title { font-size: var(--fs-title); font-weight: 800; margin-bottom: var(--space-2); }
+    .err-text { color: var(--text-secondary); line-height: 1.5; margin-bottom: var(--space-5); }
+    .err-copy { color: var(--text-secondary); margin-top: var(--space-2); }
+    .err-detail { margin-top: var(--space-3); font-size: 12px; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; color: var(--text-secondary); }
 
     .footer-bar-spacer {
       height: 96px; /* replaced on mount by the footer's measured height */
@@ -2929,8 +2940,15 @@
 
 <body>
   <div id="app"></div>
-  <div id="err"
-    style="display:none;position:fixed;inset:0;background:#FAF9F6;z-index:9999;padding:24px;font-family:monospace;font-size:13px;color:#C0675A;white-space:pre-wrap;overflow:auto;">
+  <!-- Plain HTML and script: it has to work when the app itself did not start -->
+  <div id="err" class="err" style="display:none;" role="alertdialog" aria-labelledby="err-title">
+    <div class="err-body">
+      <p class="err-title" id="err-title">Something went wrong</p>
+      <p class="err-text">Reload to carry on. Your saved workouts stay on this phone.</p>
+      <button type="button" class="btn btn-accent" onclick="location.reload()">Reload</button>
+      <button type="button" class="text-action err-copy" id="err-copy" onclick="copyErr()">Copy details</button>
+      <pre class="err-detail" id="err-detail" hidden></pre>
+    </div>
   </div>
   <script>
     function showErr(msg) {
@@ -2939,7 +2957,16 @@
         return;
       }
       var el = document.getElementById('err');
-      if (el) { el.style.display = 'block'; el.textContent += msg + '\n\n'; }
+      if (el) { el.style.display = 'flex'; document.getElementById('err-detail').textContent += msg + '\n\n'; }
+    }
+    // Where copying is refused, show the text so it can be selected by hand
+    function copyErr() {
+      var detail = document.getElementById('err-detail');
+      var show = function () { detail.hidden = false; };
+      if (!navigator.clipboard) return show();
+      navigator.clipboard.writeText(detail.textContent).then(function () {
+        document.getElementById('err-copy').textContent = 'Copied';
+      }, show);
     }
     window.onerror = function (msg, src, line, col, err) {
       showErr('[JS Error] ' + msg + '\n  at ' + src + ':' + line);

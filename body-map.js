@@ -54,7 +54,10 @@ const MARKS = [
 const round = n => Math.round(n * 10) / 10;
 const signed = n => (n > 0 ? '+' : n < 0 ? '−' : '±') + Math.abs(n);
 const clamp = n => Math.min(1, Math.max(0, n));
-const shade = level => `color-mix(in srgb, var(--accent-dark) ${Math.round(12 + 88 * level)}%, var(--bg-card-alt))`;
+// Grown or shrunk picks the hue, how much picks its strength; unchanged is grey
+const shade = (delta, level) => delta
+  ? `color-mix(in srgb, var(${delta > 0 ? '--grew' : '--shrank'}) ${Math.round(30 + 70 * level)}%, var(--border))`
+  : 'var(--border)';
 // Every stored value of one field, oldest first
 const pointsOf = (entries, key) => entries.filter(e => e.values[key] != null)
   .map(e => ({ date: e.date, value: e.values[key] }));
@@ -77,20 +80,16 @@ export const BodyMap = {
 
     const parts = computed(() => MARKS.map(m => {
       const v = values.value[m.key];
-      let level = null, note = '', good = false;
+      let fill = '', note = '';
       if (mode.value === 'change' && v && v.count > 1) {
         const delta = round(v.last - v.first);
-        // A smaller waist is progress; hips are left unjudged
-        const gain = m.id === 'waist' ? -delta : m.id === 'hips' ? 0 : delta;
-        level = clamp(gain / v.first / 0.08);
-        good = gain > 0;
+        fill = shade(delta, clamp(Math.abs(delta) / v.first / 0.08));
         note = signed(delta);
       }
       const name = m.id[0].toUpperCase() + m.id.slice(1);
       return {
-        ...m, name, note, good,
+        ...m, name, note, fill,
         value: v ? v.last : null,
-        fill: level == null ? '' : shade(level),
         has: !!v,
         left: m.at === 'left',
       };
@@ -107,7 +106,7 @@ export const BodyMap = {
       if (!parts.value.some(p => p.has)) return 'Tap a part to add its first number.';
       if (mode.value === 'size') return 'Your latest measurements, in cm.';
       if (!parts.value.some(p => p.note)) return 'Measure a part a second time to see it change.';
-      return 'Darker parts have improved more since your first measurement.';
+      return 'Change since your first measurement; stronger colour, bigger change.';
     });
 
     // The figures worth a glance that are not a part of the picture
@@ -157,7 +156,7 @@ export const BodyMap = {
           </button>
         </div>
         <div v-if="mode === 'change'" class="map-legend" aria-hidden="true">
-          <span>Same</span><i></i><span>Improved</span>
+          <span>Smaller</span><i></i><span>Bigger</span>
         </div>
         <p class="map-verdict">{{ verdict }}</p>
       </div>
