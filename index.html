@@ -1034,6 +1034,14 @@
       font-weight: 500;
     }
 
+    /* Narrow phones: the rating moves under the load instead of being cut off */
+    @media (max-width: 375px) {
+      .set-table-cell { line-height: 1.25; }
+      .set-table-cell small { display: block; margin: 0; font-size: 12px; }
+      .set-table-row.editable .set-table-today { position: relative; padding-right: 14px; }
+      .set-table-row.editable .set-table-today::after { position: absolute; right: 0; top: 50%; transform: translateY(-50%); float: none; }
+    }
+
     .set-table-none {
       color: var(--text-muted);
       font-weight: 500;
@@ -1054,10 +1062,13 @@
     .sum-list { padding-top: var(--space-1); padding-bottom: var(--space-1); }
     .sum-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) 0; }
     .sum-row + .sum-row { border-top: 1px solid var(--border); }
-    .sum-name { font-weight: 700; }
+    .sum-row > div { flex: 1; min-width: 0; }
+    .sum-row > .sum-delta { flex-shrink: 0; }
+    .sum-name { font-weight: 700; overflow-wrap: anywhere; }
     .sum-sub { font-size: var(--fs-small); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
     .sum-delta { font-size: var(--fs-small); font-weight: 700; color: var(--text-secondary); white-space: nowrap; font-variant-numeric: tabular-nums; }
     .sum-delta.up { color: var(--accent-dark); }
+    .sum-more { color: var(--accent-dark); border-top: 1px solid var(--border); }
 
     /* ── Undo: sits just above the footer; the line runs out with the offer ── */
     .undo-toast {
@@ -1765,7 +1776,7 @@
     .an-row--tap:active { background: var(--bg-card-alt); }
     .an-row--top { align-items: flex-start; }
     .an-row-main { flex: 1; min-width: 0; }
-    .an-row-title { font-size: 15px; font-weight: 600; line-height: 1.3; }
+    .an-row-title { font-size: 15px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
     .an-row-date { font-weight: 500; color: var(--text-secondary); margin-left: 4px; }
     .an-sub { font-size: 13px; color: var(--text-secondary); margin-top: 2px; font-variant-numeric: tabular-nums; }
     .an-sub--one { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -2155,6 +2166,13 @@
       padding: 12px 16px max(16px, env(safe-area-inset-bottom));
       background: var(--bg);
       border-top: 1px solid var(--border);
+    }
+
+    /* The smallest phones: the main button on top, the other as plain text under it */
+    @media (max-width: 340px) {
+      .footer-bar .flex:not(:has(> :nth-child(3))) { flex-direction: column-reverse; gap: 4px; }
+      .footer-bar .flex:not(:has(> :nth-child(3))) > .btn { flex: none !important; }
+      .footer-bar .flex:not(:has(> :nth-child(3))) > .btn-outline { min-height: 40px; padding: 8px; border-color: transparent; background: none; color: var(--text-secondary); }
     }
 
     .footer-bar-spacer {

@@ -198,6 +198,7 @@ async function loadOwnNames() {
 // footer or the keyboard: the page slides up only as far as the card needs, and
 // back down as the suggestions get fewer. Under the last card "Add exercise" stays
 // in view too; onRows tells how many suggestions fit. One card is followed at a time.
+const MAX_EXERCISES = 20;   // in one session
 const ROW = 45, MAX_ROWS = 4;   // .ex-suggest button height
 let follower = null;
 function followCard(card, onRows) {
@@ -311,7 +312,7 @@ const ExerciseNameField = {
   template: `
     <div class="ex-name">
       <div class="flex items-center">
-        <input ref="input" class="ex-name-input" :value="modelValue" placeholder="Exercise name" aria-label="Exercise name"
+        <input ref="input" class="ex-name-input" maxlength="50" :value="modelValue" placeholder="Exercise name" aria-label="Exercise name"
           autocomplete="off" autocorrect="off" enterkeyhint="done"
           @input="onInput" @focus="onFocus" @blur="onBlur" @keydown.enter="$event.target.blur()" @keydown.esc="hide" />
         <slot></slot>
@@ -458,7 +459,7 @@ const SessionEditor = {
       emit('next');
     }
 
-    return { editingIdx, sessionName, addedId, addExercise, removeExercise, canNext, next, updateName, missing, listEl, exSort, ICON_PLUS, ICON_X, ICON_GRIP_LG };
+    return { MAX_EXERCISES, editingIdx, sessionName, addedId, addExercise, removeExercise, canNext, next, updateName, missing, listEl, exSort, ICON_PLUS, ICON_X, ICON_GRIP_LG };
   },
   template: `
     <div>
@@ -468,7 +469,7 @@ const SessionEditor = {
       </div>
 
       <label class="field-label" for="session-name">Session name</label>
-      <input id="session-name" class="title-input mb-6" v-model="sessionName" @blur="updateName" placeholder="e.g. Legs" autocomplete="off" />
+      <input id="session-name" class="title-input mb-6" maxlength="40" v-model="sessionName" @blur="updateName" placeholder="e.g. Legs" autocomplete="off" />
 
       <p class="field-label">Exercises</p>
       <p v-if="!session.exercises?.length" class="text-sm text-secondary mb-3" style="line-height:1.45;">
@@ -491,9 +492,10 @@ const SessionEditor = {
         </div>
       </div>
       </div>
-      <button class="add-slot" @click="addExercise">
+      <button v-if="!(session.exercises?.length >= MAX_EXERCISES)" class="add-slot" @click="addExercise">
         <span v-html="ICON_PLUS"></span> Add exercise
       </button>
+      <p v-else class="footer-hint mt-4">{{ MAX_EXERCISES }} exercises is the most for one session.</p>
 
       <div class="footer-bar-spacer" v-footer-space></div>
       <div class="footer-bar">
@@ -775,6 +777,7 @@ export const EditProgrammeView = {
   props: { program: Object, templates: Array, activeTemplateId: { type: Number, default: null } },
   emits: ['deleted', 'refresh'],
   components: { DrumPicker, ExerciseNameField },
+  directives: { footerSpace: vFooterSpace },
   setup(props, { emit }) {
     loadOwnNames();
     const confirmDelete = ref(false);
@@ -891,7 +894,7 @@ export const EditProgrammeView = {
     });
 
     return { confirmDelete, doDelete, editingTpl, startEditTpl, startNewTpl, saveTpl, addedId, addEx, removeEx, tplMissing,
-      renameAsk, answerRename, cancelRename, confirmDeleteTpl, deleteTpl, plural, ICON_PLUS, ICON_X };
+      renameAsk, answerRename, cancelRename, confirmDeleteTpl, deleteTpl, MAX_EXERCISES, plural, ICON_PLUS, ICON_X };
   },
   template: `
     <div>
@@ -936,7 +939,7 @@ export const EditProgrammeView = {
       <!-- Editing a template -->
       <div v-else>
         <div class="flex items-center justify-between mb-4" style="border-bottom: 2px solid var(--border); padding-bottom: 8px;">
-          <input v-model="editingTpl.name" class="title-input" placeholder="Session name" style="border:none; padding:0; flex:1;" />
+          <input v-model="editingTpl.name" class="title-input" maxlength="40" placeholder="Session name" style="border:none; padding:0; flex:1;" />
           <button class="icon-btn" aria-label="Close" @click="editingTpl=null" v-html="ICON_X"></button>
         </div>
 
@@ -951,21 +954,27 @@ export const EditProgrammeView = {
             </div>
           </div>
         </div>
-        <button class="add-slot" @click="addEx"><span v-html="ICON_PLUS"></span> Add exercise</button>
-        <p v-if="tplMissing" class="footer-hint mt-4" style="margin-bottom:0;">{{ tplMissing }}</p>
-        <button class="btn btn-accent mt-3" :disabled="!!tplMissing" @click="saveTpl">{{ editingTpl.id ? 'Save changes' : 'Add session' }}</button>
+        <button v-if="editingTpl.exercises.length < MAX_EXERCISES" class="add-slot" @click="addEx"><span v-html="ICON_PLUS"></span> Add exercise</button>
+        <p v-else class="footer-hint mt-4">{{ MAX_EXERCISES }} exercises is the most for one session.</p>
 
-        <!-- Rare and destructive: plain text, confirmed in place -->
-        <template v-if="editingTpl.id && templates.length > 1">
-          <button v-if="!confirmDeleteTpl" class="text-action text-danger mt-4" @click="confirmDeleteTpl=true">Delete this session</button>
-          <div v-else class="card mt-4" style="border-color:var(--danger); background:var(--danger-light);">
-            <p class="text-sm mb-3" style="color:var(--danger); font-weight:600;">Delete {{ editingTpl.name || 'this session' }}? Workouts you already logged stay in your history.</p>
+        <!-- The actions stay in reach however long the list is -->
+        <div class="footer-bar-spacer" v-footer-space></div>
+        <div class="footer-bar">
+          <p v-if="tplMissing" class="footer-hint">{{ tplMissing }}</p>
+          <button class="btn btn-accent" :disabled="!!tplMissing" @click="saveTpl">{{ editingTpl.id ? 'Save changes' : 'Add session' }}</button>
+          <!-- Rare and destructive: plain text, confirmed before anything goes -->
+          <button v-if="editingTpl.id && templates.length > 1" class="text-action text-danger" @click="confirmDeleteTpl=true">Delete this session</button>
+        </div>
+
+        <div v-if="confirmDeleteTpl" class="overlay-backdrop" @click.self="confirmDeleteTpl=false">
+          <div class="bottom-sheet">
+            <p class="text-sm mb-3" style="color:var(--danger); font-weight:600; text-align:center;">Delete {{ editingTpl.name || 'this session' }}? Workouts you already logged stay in your history.</p>
             <div class="flex gap-2">
               <button class="btn btn-danger" style="flex:1;" @click="deleteTpl">Yes, delete</button>
               <button class="btn btn-ghost" style="flex:1;" @click="confirmDeleteTpl=false">Cancel</button>
             </div>
           </div>
-        </template>
+        </div>
       </div>
 
       <!-- Renamed an exercise that has history: one question per exercise -->

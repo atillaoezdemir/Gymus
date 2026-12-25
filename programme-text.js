@@ -19,6 +19,7 @@ One line per exercise: name, then sets x reps. Leave out warm-ups and rest days,
 My goal, days per week and equipment: `;
 
 const MAX_SESSIONS = 30, MAX_SETS = 20, DEFAULT_SETS = 3;
+const MAX_EXERCISES = 20, MAX_SESSION_NAME = 40, MAX_EXERCISE_NAME = 50;
 
 const DAY_WORD = 'day|session|workout|training|tag|einheit|gün|antrenman';
 const WEEKDAY = 'monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|pazartesi|salı|çarşamba|perşembe|cuma|cumartesi|pazar';
@@ -200,6 +201,10 @@ export function parseProgramme(input) {
       && (i.level > 0 || i.strong || /:$/.test(i.text) || i.text.split(/\s+/).length <= 5) && !/[.!?]$/.test(i.text));
   }
   out.sessions = out.sessions.slice(0, MAX_SESSIONS);
-  out.sessions.forEach((s, i) => { if (!s.name) s.name = `Session ${i + 1}`; });
+  out.sessions.forEach((s, i) => {
+    s.name = s.name.slice(0, MAX_SESSION_NAME).trim() || `Session ${i + 1}`;
+    for (const e of s.exercises.splice(MAX_EXERCISES)) out.skipped.push(e.name);   // listed for the user to see
+    for (const e of s.exercises) e.name = e.name.slice(0, MAX_EXERCISE_NAME).trim();
+  });
   return out;
 }

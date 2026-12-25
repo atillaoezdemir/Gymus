@@ -822,7 +822,7 @@ export const AnalyticsView = {
                   <polyline :points="e.spark.line" />
                   <circle :cx="e.spark.end[0]" :cy="e.spark.end[1]" r="2.5" />
                 </svg>
-                <p class="an-row-value">{{ fmtKg(e.lastValue) }}<span v-if="e.bodyweight && e.lastValue != null" class="an-unit">reps</span></p>
+                <p class="an-row-value">{{ fmtKg(e.lastValue) }}</p>
                 <span class="an-chev" v-html="ICON_CHEVRON"></span>
               </button>
             </section>

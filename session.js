@@ -261,8 +261,8 @@ export const PreSessionView = {
         <div style="background:var(--bg-card-alt); border-radius:var(--radius-sm); padding:14px;">
           <p class="text-xs text-muted mb-2" style="font-weight:700; letter-spacing:1px; text-transform:uppercase;">Exercises</p>
           <div v-for="ex in tpl.exercises" :key="ex.id" class="flex items-center gap-2" style="padding:4px 0;">
-            <span style="font-size:15px; font-weight:500;">{{ ex.name }}</span>
-            <span class="text-xs text-muted">{{ ex.defaultSets }} sets</span>
+            <span style="font-size:15px; font-weight:500; min-width:0; overflow-wrap:anywhere;">{{ ex.name }}</span>
+            <span class="text-xs text-muted" style="flex-shrink:0; white-space:nowrap;">{{ ex.defaultSets }} sets</span>
           </div>
         </div>
       </div>
@@ -1130,6 +1130,12 @@ export const SummaryView = {
   props: { summary: Object },
   emits: ['done'],
   directives: { footerSpace: vFooterSpace },
+  setup(props) {
+    // A long session shows its first five; six would leave a button for one row
+    const all = ref(false);
+    const rows = computed(() => all.value || props.summary.rows.length <= 6 ? props.summary.rows : props.summary.rows.slice(0, 5));
+    return { all, rows };
+  },
   template: `
     <div class="main-content sum">
       <div>
@@ -1145,13 +1151,14 @@ export const SummaryView = {
         </div>
       </div>
       <div v-if="summary.rows.length" class="card sum-list">
-        <div v-for="r in summary.rows" :key="r.id" class="sum-row">
+        <div v-for="r in rows" :key="r.id" class="sum-row">
           <div>
             <p class="sum-name">{{ r.name }}</p>
             <p class="sum-sub">{{ r.value }}<template v-if="r.before"> · last {{ r.before }}</template></p>
           </div>
           <span :class="['sum-delta', r.up && 'up']">{{ r.delta }}</span>
         </div>
+        <button v-if="rows.length < summary.rows.length" type="button" class="text-action sum-more" @click="all = true">Show all {{ summary.rows.length }} exercises</button>
       </div>
       <div class="footer-bar-spacer" v-footer-space></div>
       <div class="footer-bar">

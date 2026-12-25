@@ -280,7 +280,7 @@ export const BodyMeasure = {
       <div class="map-wheels">
         <div v-for="f in last" :key="part.id + f.key">
           <ValueWheel :model-value="draft[f.key]" @update:model-value="v => set(f.key, v)"
-            :label="f.label + ' · ' + part.unit" :step="0.5" :grain="0.1" :min="1" :max="300" :major="2" :px="22" :coast="12" />
+            :label="f.label + ' · ' + part.unit" :step="0.5" :grain="0.1" :min="1" :max="500" :major="2" :px="22" :coast="12" />
           <p class="map-last">{{ f.point ? 'Last ' + f.point.value + ' · ' + showDate(f.point.date) : 'Not measured yet' }}</p>
         </div>
       </div>
