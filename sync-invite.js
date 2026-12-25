@@ -47,7 +47,7 @@ export const SyncInvite = {
         <p class="text-sm text-secondary">So they survive a lost or new phone.</p>
         <div class="sync-invite-actions">
           <button class="text-link text-link--quiet" @click="dismiss">Not now</button>
-          <button class="text-link" @click="go">{{ signedOut ? 'Sign in and sync' : 'Set up sync' }}</button>
+          <button class="text-link" @click="go">Set up sync</button>
         </div>
       </div>
       <div v-else class="link-row">

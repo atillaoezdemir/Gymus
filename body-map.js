@@ -1,19 +1,11 @@
-// body-map.js — the Body view as a picture (experimental): a front figure whose
-// parts are shaded by how well developed they are, compared with each other or
-// with their own first measurement, and a one-part-at-a-time screen to measure.
+// body-map.js — the Body view as a picture (experimental): a front figure with
+// the latest measurements, or shaded by how each part has changed since its own
+// first one, and a one-part-at-a-time screen to measure. Parts are never held
+// against a norm or against each other: bodies differ.
 
 import { ValueWheel, vSeg, vFooterSpace } from './components.js';
 
 const { ref, computed, watch } = Vue;
-
-// How large each part typically is next to the chest (chest = 1). Men:
-// McCallum's proportions, plus a usual figure for shoulders and forearm; women:
-// rough population proportions. Only used to compare one's own parts with each
-// other, so the absolute size does not matter.
-const RATIOS = {
-  male:   { neck: 0.37, shoulders: 1.18, chest: 1, arm: 0.36, forearm: 0.29, thigh: 0.53, calf: 0.34 },
-  female: { neck: 0.36, shoulders: 1.12, chest: 1, arm: 0.31, forearm: 0.26, thigh: 0.62, calf: 0.39 },
-};
 
 // Starting point of the wheel for a part never measured (cm, male, female)
 const TYPICAL = {
@@ -63,11 +55,6 @@ const round = n => Math.round(n * 10) / 10;
 const signed = n => (n > 0 ? '+' : n < 0 ? '−' : '±') + Math.abs(n);
 const clamp = n => Math.min(1, Math.max(0, n));
 const shade = level => `color-mix(in srgb, var(--accent-dark) ${Math.round(12 + 88 * level)}%, var(--bg-card-alt))`;
-const median = list => {
-  const s = [...list].sort((a, b) => a - b), m = s.length >> 1;
-  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
-};
-
 // Every stored value of one field, oldest first
 const pointsOf = (entries, key) => entries.filter(e => e.values[key] != null)
   .map(e => ({ date: e.date, value: e.values[key] }));
@@ -79,7 +66,7 @@ export const BodyMap = {
   props: { entries: Array, female: Boolean, fat: Number, height: Number },
   emits: ['measure', 'all', 'height'],
   setup(props, { emit }) {
-    const mode = ref(localStorage.getItem('gymus-body-mode') === 'change' ? 'change' : 'balance');
+    const mode = ref(localStorage.getItem('gymus-body-mode') === 'change' ? 'change' : 'size');
     watch(mode, m => localStorage.setItem('gymus-body-mode', m));
 
     // Newest and first value of every part
@@ -88,28 +75,10 @@ export const BodyMap = {
       return [m.key, p.length ? { last: p[p.length - 1].value, first: p[0].value, count: p.length } : null];
     })));
 
-    // Each part against what would be usual for this body: its value over its
-    // ratio gives a "chest size" it speaks for; the middle of those is the body.
-    const balance = computed(() => {
-      const ratios = RATIOS[props.female ? 'female' : 'male'];
-      const own = {};
-      for (const m of MARKS) if (ratios[m.id] && values.value[m.key]) own[m.key] = values.value[m.key].last / ratios[m.id];
-      // Left and right count once, so arms and legs do not outvote the trunk
-      const perPart = Object.keys(RATIOS.male).map(id => MARKS.filter(m => m.id === id && own[m.key])
-        .map(m => own[m.key])).filter(l => l.length).map(l => l.reduce((a, b) => a + b) / l.length);
-      if (perPart.length < 3) return null;
-      const middle = median(perPart);
-      return Object.fromEntries(Object.entries(own).map(([k, v]) => [k, v / middle]));
-    });
-
     const parts = computed(() => MARKS.map(m => {
       const v = values.value[m.key];
       let level = null, note = '', good = false;
-      if (v && mode.value === 'balance') {
-        // 10 % under the usual is pale, 10 % over is full
-        const rel = balance.value?.[m.key];
-        if (rel) level = clamp((rel - 0.9) / 0.2);
-      } else if (v && v.count > 1) {
+      if (mode.value === 'change' && v && v.count > 1) {
         const delta = round(v.last - v.first);
         // A smaller waist is progress; hips are left unjudged
         const gain = m.id === 'waist' ? -delta : m.id === 'hips' ? 0 : delta;
@@ -136,23 +105,9 @@ export const BodyMap = {
     // One sentence on what stands out
     const verdict = computed(() => {
       if (!parts.value.some(p => p.has)) return 'Tap a part to add its first number.';
-      if (mode.value === 'change') {
-        if (!parts.value.some(p => p.note)) return 'Measure a part a second time to see it change.';
-        return 'Darker parts have improved more since your first measurement.';
-      }
-      if (!balance.value) return 'Measure at least three of neck, shoulders, chest, arm, forearm, thigh and calf to compare them.';
-      const by = {};
-      for (const [key, rel] of Object.entries(balance.value)) {
-        const id = key.replace(/[LR]$/, '');
-        (by[id] ||= []).push(rel);
-      }
-      const ranked = Object.entries(by).map(([id, l]) => [id, l.reduce((a, b) => a + b) / l.length])
-        .sort((a, b) => b[1] - a[1]);
-      const [top, bottom] = [ranked[0], ranked[ranked.length - 1]];
-      if (top[1] - bottom[1] < 0.04) return 'Your measured parts are well in proportion.';
-      const word = id => ({ arm: 'arms', forearm: 'forearms', thigh: 'thighs', calf: 'calves' })[id] || id;
-      const s = `${word(top[0])} lead, ${word(bottom[0])} lag behind.`;
-      return s[0].toUpperCase() + s.slice(1).replace(/^(.*?)(neck|chest) lead,/, '$1$2 leads,').replace(/(neck|chest) lag behind/, '$1 lags behind');
+      if (mode.value === 'size') return 'Your latest measurements, in cm.';
+      if (!parts.value.some(p => p.note)) return 'Measure a part a second time to see it change.';
+      return 'Darker parts have improved more since your first measurement.';
     });
 
     // The figures worth a glance that are not a part of the picture
@@ -177,7 +132,7 @@ export const BodyMap = {
   template: `
     <div>
       <div class="seg seg--sm map-seg" v-seg role="group" aria-label="What the shading shows">
-        <button :class="['seg-btn', mode === 'balance' && 'active']" @click="mode = 'balance'">Balance</button>
+        <button :class="['seg-btn', mode === 'size' && 'active']" @click="mode = 'size'">Size</button>
         <button :class="['seg-btn', mode === 'change' && 'active']" @click="mode = 'change'">Progress</button>
       </div>
 
@@ -201,8 +156,8 @@ export const BodyMap = {
             <b v-else class="map-add">+</b>
           </button>
         </div>
-        <div class="map-legend" aria-hidden="true">
-          <span>{{ mode === 'balance' ? 'Behind' : 'Same' }}</span><i></i><span>{{ mode === 'balance' ? 'Ahead' : 'Improved' }}</span>
+        <div v-if="mode === 'change'" class="map-legend" aria-hidden="true">
+          <span>Same</span><i></i><span>Improved</span>
         </div>
         <p class="map-verdict">{{ verdict }}</p>
       </div>
